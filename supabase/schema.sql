@@ -1,0 +1,107 @@
+-- SpendWise Supabase Schema & Row Level Security (RLS)
+-- Run this SQL in your Supabase Dashboard -> SQL Editor.
+
+-- Enable UUID generation if not already enabled
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- 1. Categories Table
+CREATE TABLE IF NOT EXISTS public.categories (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL CHECK (char_length(trim(name)) > 0),
+  type TEXT NOT NULL CHECK (type IN ('INCOME', 'EXPENSE')),
+  color TEXT NOT NULL DEFAULT '#64748B',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (name, type)
+);
+
+-- 2. Transactions Table
+CREATE TABLE IF NOT EXISTS public.transactions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  category_id UUID NOT NULL REFERENCES public.categories(id) ON DELETE RESTRICT,
+  title TEXT NOT NULL CHECK (char_length(trim(title)) > 0),
+  amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+  type TEXT NOT NULL CHECK (type IN ('INCOME', 'EXPENSE')),
+  transaction_date DATE NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_transactions_date ON public.transactions (transaction_date DESC);
+CREATE INDEX IF NOT EXISTS idx_transactions_category ON public.transactions (category_id);
+
+-- 3. Table Privileges & Row Level Security (RLS)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.categories, public.transactions TO anon, authenticated;
+
+ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
+
+-- Note: SpendWise is configured as a private personal tracker without user login.
+-- For personal single-user projects using the anon/publishable key, these policies
+-- allow CRUD operations while enforcing database-level CHECK constraints above.
+-- If you later add Supabase Auth, replace `true` with `auth.uid() = user_id`.
+
+DROP POLICY IF EXISTS "Allow read categories" ON public.categories;
+CREATE POLICY "Allow read categories"
+  ON public.categories FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow insert categories" ON public.categories;
+CREATE POLICY "Allow insert categories"
+  ON public.categories FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (char_length(trim(name)) > 0 AND type IN ('INCOME', 'EXPENSE'));
+
+DROP POLICY IF EXISTS "Allow update categories" ON public.categories;
+CREATE POLICY "Allow update categories"
+  ON public.categories FOR UPDATE
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (char_length(trim(name)) > 0 AND type IN ('INCOME', 'EXPENSE'));
+
+DROP POLICY IF EXISTS "Allow delete categories" ON public.categories;
+CREATE POLICY "Allow delete categories"
+  ON public.categories FOR DELETE
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow read transactions" ON public.transactions;
+CREATE POLICY "Allow read transactions"
+  ON public.transactions FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow insert transactions" ON public.transactions;
+CREATE POLICY "Allow insert transactions"
+  ON public.transactions FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (amount > 0 AND char_length(trim(title)) > 0 AND type IN ('INCOME', 'EXPENSE'));
+
+DROP POLICY IF EXISTS "Allow update transactions" ON public.transactions;
+CREATE POLICY "Allow update transactions"
+  ON public.transactions FOR UPDATE
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (amount > 0 AND char_length(trim(title)) > 0 AND type IN ('INCOME', 'EXPENSE'));
+
+DROP POLICY IF EXISTS "Allow delete transactions" ON public.transactions;
+CREATE POLICY "Allow delete transactions"
+  ON public.transactions FOR DELETE
+  TO anon, authenticated
+  USING (true);
+
+-- 4. Seed Default Categories (idempotent)
+INSERT INTO public.categories (name, type, color) VALUES
+  ('Food', 'EXPENSE', '#111827'),
+  ('Transport', 'EXPENSE', '#334155'),
+  ('Shopping', 'EXPENSE', '#475569'),
+  ('Bills', 'EXPENSE', '#64748B'),
+  ('Entertainment', 'EXPENSE', '#94A3B8'),
+  ('Health', 'EXPENSE', '#0F172A'),
+  ('Other', 'EXPENSE', '#CBD5E1'),
+  ('Salary', 'INCOME', '#15803D'),
+  ('Freelance', 'INCOME', '#16A34A'),
+  ('Investment', 'INCOME', '#22C55E'),
+  ('Other', 'INCOME', '#4ADE80')
+ON CONFLICT (name, type) DO NOTHING;

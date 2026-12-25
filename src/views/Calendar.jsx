@@ -13,6 +13,7 @@ export default function Calendar({
   events,
   currency,
   onAddEvent,
+  onUpdateEvent,
   onDeleteEvent,
 }) {
   const now = useMemo(() => new Date(), []);
@@ -26,8 +27,9 @@ export default function Calendar({
   );
   const [byAmt, setByAmt] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
-  const [tag, setTag] = useState('');
+  const [tag, setTag] = useState('AUTO');
   const [day, setDay] = useState('5');
   const [amt, setAmt] = useState('');
   const [color, setColor] = useState('#05705a');
@@ -39,6 +41,7 @@ export default function Calendar({
   const gridRef = useRef(null);
   const turningRef = useRef(null);
   const dragStartYRef = useRef(null);
+  const dragMovedRef = useRef(false);
 
   const year = view.getFullYear();
   const month = view.getMonth();
@@ -191,6 +194,7 @@ export default function Calendar({
       const dy = e.clientY - dragStartYRef.current;
       if (!turningRef.current) {
         if (Math.abs(dy) < 8) return;
+        dragMovedRef.current = true;
         startCurl(dy < 0 ? 1 : -1);
       }
       const T = turningRef.current;
@@ -231,25 +235,48 @@ export default function Calendar({
     };
   }, [drawCurl, settleCurl, startCurl, turn]);
 
+  const resetForm = () => {
+    setEditingId(null);
+    setName('');
+    setTag('AUTO');
+    setDay('5');
+    setAmt('');
+    setColor('#05705a');
+    setFormErr('');
+  };
+
+  const openEditForm = (ev) => {
+    setEditingId(ev.id);
+    setName(ev.name);
+    setTag(ev.tag === '1X' ? '1X' : 'AUTO');
+    setDay(String(ev.day));
+    setAmt(String(ev.amt));
+    setColor(ev.c || '#05705a');
+    setFormErr('');
+    setShowAddForm(true);
+  };
+
   const handleAddSubmit = async (e) => {
     e.preventDefault();
     setFormErr('');
     setSaving(true);
     try {
-      await onAddEvent({
+      const payload = {
         name,
         tag,
         day: Number(day),
         amt: Number(amt),
         c: color,
-      });
-      setName('');
-      setTag('');
-      setDay('5');
-      setAmt('');
+      };
+      if (editingId) {
+        await onUpdateEvent(editingId, payload);
+      } else {
+        await onAddEvent(payload);
+      }
+      resetForm();
       setShowAddForm(false);
     } catch (err) {
-      setFormErr(err.message || 'Could not add event.');
+      setFormErr(err.message || 'Could not save event.');
     } finally {
       setSaving(false);
     }
@@ -258,7 +285,7 @@ export default function Calendar({
   return (
     <div className="cal-wrap">
       <h1 className="cal-sum">{formatMoney(stillToInvest, currency)}</h1>
-      <p className="sub">Still to invest this month</p>
+      <p className="sub">Due this month (autopays &amp; investments)</p>
 
       <section
         className="cal"
@@ -266,6 +293,7 @@ export default function Calendar({
         onPointerDown={(e) => {
           if (!turningRef.current && !e.target.closest('button')) {
             dragStartYRef.current = e.clientY;
+            dragMovedRef.current = false;
           }
         }}
       >
@@ -301,40 +329,66 @@ export default function Calendar({
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
             <small key={d}>{d}</small>
           ))}
-          {calendarCells.map(({ d, inM, isT, ev, key }) => (
-            <div
-              key={key}
-              className={`d ${inM ? '' : 'off'} ${isT && ev.length ? 'today-ev' : ''}`}
-              aria-label={
-                ev.length
-                  ? `${d.getDate()}: ${ev.map((e) => e.name).join(', ')}`
-                  : undefined
-              }
-            >
-              {ev.length ? (
-                <>
-                  {resolveCompanyDomain(ev[0].name) ? (
-                    <img
-                      src={`https://api.companyenrich.com/logo/${encodeURIComponent(resolveCompanyDomain(ev[0].name))}`}
-                      alt=""
-                      className="ic"
-                      style={{ background: '#fff', objectFit: 'contain', padding: 4 }}
-                    />
-                  ) : (
-                    <span className="ic" style={{ background: ev[0].c }}>
-                      {ev[0].tag}
-                    </span>
-                  )}
-                  <b>
-                    {d < today ? '✓ ' : ''}
-                    {d.getDate()}
-                  </b>
-                </>
-              ) : (
-                <span className={isT ? 'today' : ''}>{d.getDate()}</span>
-              )}
-            </div>
-          ))}
+          {calendarCells.map(({ d, inM, isT, ev, key }) => {
+            const isSelected =
+              showAddForm && inM && Number(day) === d.getDate();
+            return (
+              <div
+                key={key}
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  if (dragMovedRef.current) return;
+                  if (ev.length) {
+                    openEditForm(ev[0]);
+                  } else {
+                    if (!inM) {
+                      setView(new Date(d.getFullYear(), d.getMonth(), 1));
+                    }
+                    setEditingId(null);
+                    setDay(String(d.getDate()));
+                    setFormErr('');
+                    setShowAddForm(true);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.currentTarget.click();
+                  }
+                }}
+                className={`d ${inM ? '' : 'off'} ${isT && ev.length ? 'today-ev' : ''} ${isSelected ? 'selected' : ''}`}
+                aria-label={
+                  ev.length
+                    ? `${d.getDate()}: ${ev.map((e) => e.name).join(', ')}`
+                    : `Select day ${d.getDate()}`
+                }
+              >
+                {ev.length ? (
+                  <>
+                    {resolveCompanyDomain(ev[0].name) ? (
+                      <img
+                        src={`https://api.companyenrich.com/logo/${encodeURIComponent(resolveCompanyDomain(ev[0].name))}`}
+                        alt=""
+                        className="ic"
+                        style={{ background: '#fff', objectFit: 'contain', padding: 4 }}
+                      />
+                    ) : (
+                      <span className="ic" style={{ background: ev[0].c }}>
+                        {ev[0].tag}
+                      </span>
+                    )}
+                    <b>
+                      {d < today ? '✓ ' : ''}
+                      {d.getDate()}
+                    </b>
+                  </>
+                ) : (
+                  <span className={isT ? 'today' : ''}>{d.getDate()}</span>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -344,7 +398,18 @@ export default function Calendar({
           <button type="button" onClick={() => setByAmt((b) => !b)}>
             {byAmt ? 'By amount' : 'By date'}
           </button>
-          <button type="button" onClick={() => setShowAddForm((v) => !v)}>
+          <button
+            type="button"
+            onClick={() => {
+              if (showAddForm) {
+                setShowAddForm(false);
+                resetForm();
+              } else {
+                resetForm();
+                setShowAddForm(true);
+              }
+            }}
+          >
             {showAddForm ? 'Close' : '+ Add'}
           </button>
         </div>
@@ -360,21 +425,18 @@ export default function Calendar({
             Name
             <input
               required
-              placeholder="Index fund SIP"
+              placeholder="Netflix, Hotstar, Index fund SIP..."
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </label>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
             <label>
-              Tag
-              <input
-                required
-                maxLength={4}
-                placeholder="SIP"
-                value={tag}
-                onChange={(e) => setTag(e.target.value)}
-              />
+              Type
+              <select value={tag} onChange={(e) => setTag(e.target.value)}>
+                <option value="AUTO">Autopay</option>
+                <option value="1X">One-time</option>
+              </select>
             </label>
             <label>
               Day (1–31)
@@ -410,7 +472,7 @@ export default function Calendar({
           </label>
           {formErr ? <p className="out">{formErr}</p> : null}
           <button type="submit" className="p" disabled={saving}>
-            {saving ? 'Saving...' : 'Save event'}
+            {saving ? 'Saving...' : editingId ? 'Update event' : 'Save event'}
           </button>
         </form>
       ) : null}
@@ -436,10 +498,18 @@ export default function Calendar({
                     weekday: 'long',
                     day: 'numeric',
                     month: 'short',
-                  })}
+                  })}{' '}
+                  · {e.tag === '1X' ? 'One-time' : 'Autopay'}
                 </small>
               </div>
               <b>{formatMoney(e.amt, currency)}</b>
+              <button
+                type="button"
+                aria-label={`Edit ${e.name}`}
+                onClick={() => openEditForm(e)}
+              >
+                Edit
+              </button>
               <button
                 type="button"
                 aria-label={`Delete ${e.name}`}
@@ -450,7 +520,7 @@ export default function Calendar({
             </div>
           ))
         ) : (
-          <p className="m">No upcoming investments scheduled.</p>
+          <p className="m">No upcoming autopays or investments scheduled.</p>
         )}
       </div>
     </div>

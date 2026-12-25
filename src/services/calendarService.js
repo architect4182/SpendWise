@@ -36,7 +36,15 @@ export async function fetchCalendarEvents() {
 export async function createCalendarEvent({ name, tag, day, amt, c }) {
   ensureClient();
   const trimmedName = String(name || '').trim();
-  const trimmedTag = String(tag || '').trim().toUpperCase().slice(0, 4);
+  const autoTag = trimmedName
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 3);
+  const trimmedTag = (String(tag || '').trim() || autoTag || 'PAY')
+    .toUpperCase()
+    .slice(0, 4);
   const parsedDay = Number(day);
   const parsedAmt = Number(amt);
 
@@ -65,6 +73,49 @@ export async function createCalendarEvent({ name, tag, day, amt, c }) {
 
   if (error) {
     throw new Error(error.message || 'Failed to add calendar event.');
+  }
+
+  return normalizeEvent(data);
+}
+
+export async function updateCalendarEvent(id, { name, tag, day, amt, c }) {
+  ensureClient();
+  const trimmedName = String(name || '').trim();
+  const autoTag = trimmedName
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 3);
+  const trimmedTag = (String(tag || '').trim() || autoTag || 'PAY')
+    .toUpperCase()
+    .slice(0, 4);
+  const parsedDay = Number(day);
+  const parsedAmt = Number(amt);
+
+  if (!trimmedName) throw new Error('Event name is required.');
+  if (!Number.isInteger(parsedDay) || parsedDay < 1 || parsedDay > 31) {
+    throw new Error('Day must be between 1 and 31.');
+  }
+  if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+    throw new Error('Amount must be greater than 0.');
+  }
+
+  const { data, error } = await supabase
+    .from('calendar_events')
+    .update({
+      name: trimmedName,
+      tag: trimmedTag,
+      day: parsedDay,
+      amount: Math.round(parsedAmt * 100) / 100,
+      color: c || '#111827',
+    })
+    .eq('id', id)
+    .select('id, name, tag, day, amount, color')
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to update calendar event.');
   }
 
   return normalizeEvent(data);

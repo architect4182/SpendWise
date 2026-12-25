@@ -27,9 +27,11 @@ import {
   createCalendarEvent,
   deleteCalendarEvent,
   fetchCalendarEvents,
+  updateCalendarEvent,
 } from './services/calendarService';
 import { getCurrentMonthYM, getTodayISO } from './utils/formatters';
 import { getPendingAutoSalaryPayload } from './utils/salaryScheduler';
+import { getPendingCalendarTransactions } from './utils/calendarSync';
 
 export default function App() {
   const [page, setPage] = useState('Dashboard');
@@ -67,6 +69,7 @@ export default function App() {
 
   const mainRef = useRef(null);
   const autoSalaryLockRef = useRef(false);
+  const calendarSyncLockRef = useRef(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -114,6 +117,10 @@ export default function App() {
     () => categories.filter((c) => c.type === 'INCOME'),
     [categories]
   );
+  const expenseCategories = useMemo(
+    () => categories.filter((c) => c.type === 'EXPENSE'),
+    [categories]
+  );
 
   // Auto-add monthly salary on or after the last working day of the month
   useEffect(() => {
@@ -140,6 +147,39 @@ export default function App() {
         autoSalaryLockRef.current = false;
       });
   }, [loading, autoSalary, incomeCategories, transactions]);
+
+  // Auto-sync due Calendar autopays / events for this month into Transactions
+  useEffect(() => {
+    if (
+      loading ||
+      calendarSyncLockRef.current ||
+      !expenseCategories.length ||
+      !calendarEvents.length
+    ) {
+      return;
+    }
+
+    const pending = getPendingCalendarTransactions({
+      events: calendarEvents,
+      expenseCategories,
+      transactions,
+      todayISO: getTodayISO(),
+    });
+
+    if (!pending.length) return;
+
+    calendarSyncLockRef.current = true;
+    Promise.all(pending.map((p) => createTransaction(p)))
+      .then((createdList) => {
+        setTransactions((prev) => [...createdList, ...prev]);
+      })
+      .catch((err) => {
+        setError(err.message || 'Failed to sync calendar events.');
+      })
+      .finally(() => {
+        calendarSyncLockRef.current = false;
+      });
+  }, [loading, calendarEvents, expenseCategories, transactions]);
 
   // Card pointer glow effect
   useEffect(() => {
@@ -174,11 +214,6 @@ export default function App() {
     window.addEventListener('hashchange', checkHash);
     return () => window.removeEventListener('hashchange', checkHash);
   }, []);
-
-  const expenseCategories = useMemo(
-    () => categories.filter((c) => c.type === 'EXPENSE'),
-    [categories]
-  );
 
   const openAddDrawer = useCallback((presetCategory = null) => {
     setDrawer({
@@ -228,6 +263,23 @@ export default function App() {
       action: async () => {
         await deleteTransaction(tx.id);
         setTransactions((prev) => prev.filter((t) => t.id !== tx.id));
+
+        if (tx.notes === 'Auto-synced from Calendar') {
+          const matchingEvents = calendarEvents.filter(
+            (ev) =>
+              ev.name.trim().toLowerCase() === tx.title.trim().toLowerCase() &&
+              Number(ev.amt) === Number(tx.amount)
+          );
+          if (matchingEvents.length) {
+            await Promise.all(
+              matchingEvents.map((ev) => deleteCalendarEvent(ev.id))
+            );
+            const removedIds = new Set(matchingEvents.map((ev) => ev.id));
+            setCalendarEvents((prev) =>
+              prev.filter((ev) => !removedIds.has(ev.id))
+            );
+          }
+        }
       },
     });
   };
@@ -342,9 +394,102 @@ export default function App() {
                 [...prev, created].sort((a, b) => a.day - b.day)
               );
             }}
+            onUpdateEvent={async (id, payload) => {
+              const previous = calendarEvents.find((ev) => ev.id === id);
+              const updated = await updateCalendarEvent(id, payload);
+              setCalendarEvents((prev) =>
+                prev
+                  .map((ev) => (ev.id === id ? updated : ev))
+                  .sort((a, b) => a.day - b.day)
+              );
+
+              if (previous) {
+                const currentYM = getTodayISO().slice(0, 7);
+                const maxDay = new Date(
+                  Number(currentYM.slice(0, 4)),
+                  Number(currentYM.slice(5, 7)),
+                  0
+                ).getDate();
+                const oldDateISO = `${currentYM}-${String(
+                  Math.min(Number(previous.day), maxDay)
+                ).padStart(2, '0')}`;
+                const newDateISO = `${currentYM}-${String(
+                  Math.min(Number(updated.day), maxDay)
+                ).padStart(2, '0')}`;
+
+                const syncedTxs = transactions.filter(
+                  (t) =>
+                    t.title.trim().toLowerCase() ===
+                      previous.name.trim().toLowerCase() &&
+                    Number(t.amount) === Number(previous.amt) &&
+                    (t.notes === 'Auto-synced from Calendar' ||
+                      t.date === oldDateISO)
+                );
+
+                if (syncedTxs.length) {
+                  if (newDateISO > getTodayISO()) {
+                    await Promise.all(
+                      syncedTxs.map((t) => deleteTransaction(t.id))
+                    );
+                    const removedIds = new Set(syncedTxs.map((t) => t.id));
+                    setTransactions((prev) =>
+                      prev.filter((t) => !removedIds.has(t.id))
+                    );
+                  } else {
+                    const updatedTxs = await Promise.all(
+                      syncedTxs.map((t) =>
+                        updateTransaction(t.id, {
+                          categoryId: t.categoryId,
+                          title: updated.name,
+                          amount: updated.amt,
+                          type: t.type,
+                          date: newDateISO,
+                          notes: t.notes || 'Auto-synced from Calendar',
+                        })
+                      )
+                    );
+                    const byId = new Map(updatedTxs.map((t) => [t.id, t]));
+                    setTransactions((prev) =>
+                      prev.map((t) => byId.get(t.id) || t)
+                    );
+                  }
+                }
+              }
+            }}
             onDeleteEvent={async (id) => {
+              const target = calendarEvents.find((ev) => ev.id === id);
               await deleteCalendarEvent(id);
               setCalendarEvents((prev) => prev.filter((e) => e.id !== id));
+
+              if (target) {
+                const currentYM = getTodayISO().slice(0, 7);
+                const maxDay = new Date(
+                  Number(currentYM.slice(0, 4)),
+                  Number(currentYM.slice(5, 7)),
+                  0
+                ).getDate();
+                const eventDateISO = `${currentYM}-${String(
+                  Math.min(Number(target.day), maxDay)
+                ).padStart(2, '0')}`;
+
+                const syncedTxs = transactions.filter(
+                  (t) =>
+                    t.title.trim().toLowerCase() ===
+                      target.name.trim().toLowerCase() &&
+                    Number(t.amount) === Number(target.amt) &&
+                    (t.notes === 'Auto-synced from Calendar' ||
+                      t.date === eventDateISO)
+                );
+                if (syncedTxs.length) {
+                  await Promise.all(
+                    syncedTxs.map((t) => deleteTransaction(t.id))
+                  );
+                  const removedTxIds = new Set(syncedTxs.map((t) => t.id));
+                  setTransactions((prev) =>
+                    prev.filter((t) => !removedTxIds.has(t.id))
+                  );
+                }
+              }
             }}
           />
         )}

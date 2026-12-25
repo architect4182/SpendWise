@@ -149,6 +149,13 @@ CREATE POLICY "Allow insert calendar_events"
   TO anon, authenticated
   WITH CHECK (amount > 0 AND day >= 1 AND day <= 31 AND char_length(trim(name)) > 0);
 
+DROP POLICY IF EXISTS "Allow update calendar_events" ON public.calendar_events;
+CREATE POLICY "Allow update calendar_events"
+  ON public.calendar_events FOR UPDATE
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (amount > 0 AND day >= 1 AND day <= 31 AND char_length(trim(name)) > 0);
+
 DROP POLICY IF EXISTS "Allow delete calendar_events" ON public.calendar_events;
 CREATE POLICY "Allow delete calendar_events"
   ON public.calendar_events FOR DELETE

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { animate } from 'motion';
+import WalletLogo from './WalletLogo';
 import { CURRENCIES, getTodayISO } from '../utils/formatters';
 
 export default function TransactionDrawer({
@@ -135,7 +136,10 @@ export default function TransactionDrawer({
       }}
     >
       <form id="drawer" ref={drawerRef} onSubmit={handleSubmit}>
-        <h2 id="ft">{editingTx ? 'Edit transaction' : 'Add transaction'}</h2>
+        <h2 id="ft" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <WalletLogo size={22} />
+          {editingTx ? 'Edit transaction' : 'Add transaction'}
+        </h2>
         <div className="seg">
           <i id="pill" ref={pillRef} />
           <button

@@ -1,8 +1,5 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import PageHeader from '../components/PageHeader';
 import TransactionRow from '../components/TransactionRow';
 import {
@@ -18,8 +15,6 @@ import {
   transactionsInMonth,
 } from '../utils/analytics';
 
-gsap.registerPlugin(ScrollTrigger);
-
 export default function Dashboard({
   transactions,
   expenseCategories,
@@ -28,8 +23,6 @@ export default function Dashboard({
   currency,
   onAdd,
 }) {
-  const containerRef = useRef(null);
-
   const availableMonths = getAvailableMonths(transactions, month);
   const monthTx = transactionsInMonth(transactions, month);
   const totalBalance =
@@ -52,67 +45,6 @@ export default function Dashboard({
       : `You spent ${formatMoney(monthExpense - monthIncome, currency)} more than you earned in ${longMonth}.`
     : `No income recorded yet in ${longMonth}.`;
 
-  useLayoutEffect(() => {
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (still || !containerRef.current) return;
-
-    const ctx = gsap.context(() => {
-      const on = (t, s = 'top 85%', end = 'top 35%') => ({
-        trigger: t,
-        start: s,
-        end,
-        scrub: 0.6,
-      });
-
-      gsap.to('.top .giant', {
-        scale: 0.6,
-        opacity: 0.15,
-        transformOrigin: 'left center',
-        ease: 'none',
-        scrollTrigger: on('.top', 'top 10%', 'bottom top'),
-      });
-      gsap.from('.words span', {
-        opacity: 0.1,
-        y: 30,
-        stagger: 0.1,
-        scrollTrigger: on('.words'),
-      });
-      gsap.utils.toArray('.line').forEach((l) =>
-        gsap.from(l, {
-          xPercent: 18,
-          opacity: 0,
-          scrollTrigger: on(l, 'top 95%', 'top 65%'),
-        })
-      );
-      gsap.utils.toArray('.cat i').forEach((l) =>
-        gsap.from(l, {
-          scaleX: 0,
-          scrollTrigger: on(l, 'top 95%', 'top 55%'),
-        })
-      );
-
-      const track = containerRef.current.querySelector('.track');
-      const pin = containerRef.current.querySelector('.pin');
-      if (track && pin) {
-        const dist = () => Math.max(0, track.scrollWidth - pin.clientWidth);
-        gsap.to(track, {
-          x: () => -dist(),
-          ease: 'none',
-          scrollTrigger: {
-            trigger: '.pin',
-            start: 'top top',
-            end: () => '+=' + dist(),
-            pin: true,
-            scrub: 0.6,
-            invalidateOnRefresh: true,
-          },
-        });
-      }
-    }, containerRef);
-
-    return () => ctx.revert();
-  }, [month, transactions.length, currency]);
-
   const monthSelect = (
     <select
       id="month"
@@ -129,13 +61,13 @@ export default function Dashboard({
   );
 
   return (
-    <div className="ed" ref={containerRef}>
+    <div className="ed">
       <PageHeader title={greeting} extra={monthSelect} onAdd={onAdd} />
 
       <section className="top">
         <p className="say">Total balance</p>
         <strong className="giant">{formatMoney(totalBalance, currency)}</strong>
-        <p>All time. Scroll to see {longMonth}.</p>
+        <p>All time. {longMonth} summary below.</p>
       </section>
 
       <section>
@@ -178,9 +110,12 @@ export default function Dashboard({
         )}
       </section>
 
-      <section className="pin">
+      <section>
         <h2>Spending, month by month</h2>
-        <div className="track">
+        <div
+          className="track"
+          style={{ flexWrap: 'wrap', width: '100%' }}
+        >
           {last6Months.map((m) => {
             const mList = transactionsInMonth(transactions, m);
             return (

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import PageHeader from '../components/PageHeader';
+import WalletLogo from '../components/WalletLogo';
 import {
   CURRENCIES,
   formatMoney,
@@ -283,7 +284,10 @@ export default function Settings({
           <figure>
             <div className="widget">
               <div className="wtop">
-                <span className="m">Today</span>
+                <span className="m" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <WalletLogo size={16} />
+                  Today
+                </span>
                 <button
                   type="button"
                   className="p plus"

@@ -8,7 +8,7 @@ export const CURRENCIES = {
 export function formatMoney(amount, currencyCode = 'INR') {
   const num = Number(amount) || 0;
   const cfg = CURRENCIES[currencyCode] || CURRENCIES.INR;
-  const sign = num < 0 ? '-' : '';
+  const sign = num < 0 ? '−\u2009' : '';
   const formatted = Math.abs(num).toLocaleString(cfg.locale, {
     maximumFractionDigits: 2,
   });

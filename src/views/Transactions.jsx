@@ -17,6 +17,7 @@ export default function Transactions({
   const [filterType, setFilterType] = useState('');
   const [filterCat, setFilterCat] = useState('');
   const [filterDate, setFilterDate] = useState('');
+  const [dateFocused, setDateFocused] = useState(false);
   const [sortOrder, setSortOrder] = useState('n');
 
   const uniqueCategoryNames = useMemo(
@@ -73,16 +74,16 @@ export default function Transactions({
             </option>
           ))}
         </select>
-        <div className="date-filter">
-          <input
-            id="fDate"
-            type="date"
-            aria-label="Date"
-            value={filterDate}
-            onChange={(e) => setFilterDate(e.target.value)}
-          />
-          {!filterDate ? <span>Date</span> : null}
-        </div>
+        <input
+          id="fDate"
+          type={filterDate || dateFocused ? 'date' : 'text'}
+          placeholder="Date"
+          aria-label="Date"
+          value={filterDate}
+          onFocus={() => setDateFocused(true)}
+          onBlur={() => setDateFocused(false)}
+          onChange={(e) => setFilterDate(e.target.value)}
+        />
         <select
           id="sort"
           aria-label="Sort"

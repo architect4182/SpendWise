@@ -70,6 +70,8 @@ export default function App() {
   const mainRef = useRef(null);
   const autoSalaryLockRef = useRef(false);
   const calendarSyncLockRef = useRef(false);
+  const syncedSalaryMonthsRef = useRef(new Set());
+  const syncedCalendarKeysRef = useRef(new Set());
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -135,12 +137,19 @@ export default function App() {
     });
     if (!payload) return;
 
+    const salaryKey = payload.date.slice(0, 7);
+    if (syncedSalaryMonthsRef.current.has(salaryKey)) return;
+    syncedSalaryMonthsRef.current.add(salaryKey);
+
     autoSalaryLockRef.current = true;
     createTransaction(payload)
       .then((created) => {
-        setTransactions((prev) => [created, ...prev]);
+        setTransactions((prev) =>
+          prev.some((t) => t.id === created.id) ? prev : [created, ...prev]
+        );
       })
       .catch((err) => {
+        syncedSalaryMonthsRef.current.delete(salaryKey);
         setError(err.message || 'Failed to auto-add monthly salary.');
       })
       .finally(() => {
@@ -164,16 +173,34 @@ export default function App() {
       expenseCategories,
       transactions,
       todayISO: getTodayISO(),
+    }).filter((p) => {
+      const key = `${p.date}|${p.title.toLowerCase()}|${p.amount}`;
+      return !syncedCalendarKeysRef.current.has(key);
     });
 
     if (!pending.length) return;
 
+    pending.forEach((p) => {
+      syncedCalendarKeysRef.current.add(
+        `${p.date}|${p.title.toLowerCase()}|${p.amount}`
+      );
+    });
+
     calendarSyncLockRef.current = true;
     Promise.all(pending.map((p) => createTransaction(p)))
       .then((createdList) => {
-        setTransactions((prev) => [...createdList, ...prev]);
+        setTransactions((prev) => {
+          const existingIds = new Set(prev.map((t) => t.id));
+          const fresh = createdList.filter((c) => !existingIds.has(c.id));
+          return fresh.length ? [...fresh, ...prev] : prev;
+        });
       })
       .catch((err) => {
+        pending.forEach((p) => {
+          syncedCalendarKeysRef.current.delete(
+            `${p.date}|${p.title.toLowerCase()}|${p.amount}`
+          );
+        });
         setError(err.message || 'Failed to sync calendar events.');
       })
       .finally(() => {
@@ -244,8 +271,38 @@ export default function App() {
         );
       } else {
         const created = await createTransaction(payload);
-        setTransactions((prev) => [created, ...prev]);
+        setTransactions((prev) =>
+          prev.some((t) => t.id === created.id) ? prev : [created, ...prev]
+        );
         setMonth(created.date.slice(0, 7));
+
+        // Automatically add major expenses (> 5000) to Calendar as a one-time entry
+        if (created.type === 'EXPENSE' && Number(created.amount) > 5000) {
+          const eventDay = Number(created.date.slice(8, 10));
+          const alreadyInCalendar = calendarEvents.some(
+            (ev) =>
+              ev.name.trim().toLowerCase() ===
+                created.title.trim().toLowerCase() &&
+              Number(ev.day) === eventDay &&
+              Number(ev.amt) === Number(created.amount)
+          );
+
+          if (!alreadyInCalendar) {
+            syncedCalendarKeysRef.current.add(
+              `${created.date}|${created.title.trim().toLowerCase()}|${created.amount}`
+            );
+            const calCreated = await createCalendarEvent({
+              name: created.title,
+              tag: '1X',
+              day: eventDay,
+              amt: created.amount,
+              c: '#111827',
+            });
+            setCalendarEvents((prev) =>
+              [...prev, calCreated].sort((a, b) => a.day - b.day)
+            );
+          }
+        }
       }
       closeDrawer();
     } finally {

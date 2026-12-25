@@ -25,6 +25,7 @@ export default function TransactionDrawer({
 
   const drawerRef = useRef(null);
   const pillRef = useRef(null);
+  const submittingRef = useRef(false);
 
   const availableCategories = categories.filter((c) => c.type === type);
   const currencySymbol = (CURRENCIES[currency] || CURRENCIES.INR).symbol;
@@ -94,6 +95,7 @@ export default function TransactionDrawer({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submittingRef.current || saving) return;
     setError('');
 
     const parsedAmount = Number(amount);
@@ -114,6 +116,7 @@ export default function TransactionDrawer({
       return;
     }
 
+    submittingRef.current = true;
     try {
       await onSave({
         type,
@@ -125,6 +128,8 @@ export default function TransactionDrawer({
       });
     } catch (err) {
       setError(err.message || 'Could not save transaction.');
+    } finally {
+      submittingRef.current = false;
     }
   };
 

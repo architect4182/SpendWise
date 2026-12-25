@@ -11,6 +11,7 @@ import {
   getTodayISO,
 } from '../utils/formatters';
 import {
+  isCreditCardTx,
   sortNewest,
   sumByType,
   transactionsInMonth,
@@ -30,6 +31,8 @@ export default function Settings({
   onAdd,
   autoSalary,
   onAutoSalaryChange,
+  creditCardLimit,
+  onCreditCardLimitChange,
 }) {
   const [newCatName, setNewCatName] = useState('');
   const [newCatType, setNewCatType] = useState('EXPENSE');
@@ -47,6 +50,12 @@ export default function Settings({
     transactionsInMonth(transactions, currentMonth),
     'EXPENSE'
   );
+  const currentMonthCCSpent = sumByType(
+    transactionsInMonth(transactions, currentMonth).filter(isCreditCardTx),
+    'EXPENSE'
+  );
+  const numericCCLimit = Number(creditCardLimit) || 0;
+  const remainingCCLimit = numericCCLimit - currentMonthCCSpent;
   const csvText = transactionsToCsv(sortNewest(transactions));
 
   const handleAddCategory = async () => {
@@ -227,6 +236,41 @@ export default function Settings({
               </select>
             </label>
           </>
+        ) : null}
+      </div>
+
+      <div
+        className="card"
+        style={{ display: 'grid', gap: '16px', maxWidth: '520px', marginTop: '16px' }}
+      >
+        <h2 style={{ marginBottom: 0 }}>Credit card</h2>
+        <label>
+          Monthly credit card limit ({CURRENCIES[currency]?.symbol || '₹'})
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="0"
+            value={creditCardLimit}
+            onChange={(e) => onCreditCardLimitChange(e.target.value)}
+          />
+        </label>
+        <p className="m" style={{ fontSize: '12px' }}>
+          Credit card expenses are tracked separately and do not deduct from your final balance.
+        </p>
+        {numericCCLimit > 0 ? (
+          <div style={{ display: 'grid', gap: '6px' }}>
+            <div className="leg">
+              <span className="m">Used this month</span>
+              <span className="out">{formatMoney(currentMonthCCSpent, currency)}</span>
+            </div>
+            <div className="leg">
+              <span className="m">Remaining limit</span>
+              <span className={remainingCCLimit >= 0 ? 'in' : 'out'}>
+                {formatMoney(remainingCCLimit, currency)}
+              </span>
+            </div>
+          </div>
         ) : null}
       </div>
 

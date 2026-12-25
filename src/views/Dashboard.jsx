@@ -14,6 +14,7 @@ import {
 import {
   getAvailableMonths,
   groupExpensesByCategory,
+  isCreditCardTx,
   sortNewest,
   sumByType,
   transactionsInMonth,
@@ -27,6 +28,7 @@ export default function Dashboard({
   month,
   onMonthChange,
   currency,
+  creditCardLimit,
   onAdd,
 }) {
   const containerRef = useRef(null);
@@ -35,14 +37,20 @@ export default function Dashboard({
   const effectiveTransactions = transactions.filter(
     (t) => !t.date || t.date <= todayISO
   );
+  const nonCreditCardTransactions = effectiveTransactions.filter(
+    (t) => !isCreditCardTx(t)
+  );
   const availableMonths = getAvailableMonths(transactions, month);
   const monthTx = transactionsInMonth(effectiveTransactions, month);
+  const monthBankTx = transactionsInMonth(nonCreditCardTransactions, month);
   const totalBalance =
-    sumByType(effectiveTransactions, 'INCOME') -
-    sumByType(effectiveTransactions, 'EXPENSE');
-  const monthIncome = sumByType(monthTx, 'INCOME');
-  const monthExpense = sumByType(monthTx, 'EXPENSE');
+    sumByType(nonCreditCardTransactions, 'INCOME') -
+    sumByType(nonCreditCardTransactions, 'EXPENSE');
+  const monthIncome = sumByType(monthBankTx, 'INCOME');
+  const monthExpense = sumByType(monthBankTx, 'EXPENSE');
   const monthSaved = monthIncome - monthExpense;
+  const monthCCSpent = sumByType(monthTx.filter(isCreditCardTx), 'EXPENSE');
+  const numericCCLimit = Number(creditCardLimit) || 0;
   const catBreakdown = groupExpensesByCategory(monthTx, expenseCategories);
   const recentTx = sortNewest(monthTx).slice(0, 5);
   const last6Months = availableMonths.slice(-6);
@@ -165,6 +173,15 @@ export default function Dashboard({
           <span>Saved</span>
           <b>{formatMoney(monthSaved, currency)}</b>
         </div>
+        {numericCCLimit > 0 ? (
+          <div className="line">
+            <span>Credit card</span>
+            <b className="out">
+              {formatMoney(monthCCSpent, currency)} /{' '}
+              {formatMoney(numericCCLimit, currency)}
+            </b>
+          </div>
+        ) : null}
       </section>
 
       <section className="cats">

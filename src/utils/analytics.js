@@ -1,3 +1,16 @@
+export const CC_NOTE_PREFIX = '[CC]';
+
+export function isCreditCardTx(tx) {
+  return Boolean(
+    tx && tx.type === 'EXPENSE' && String(tx.notes || '').startsWith(CC_NOTE_PREFIX)
+  );
+}
+
+export function stripCreditCardPrefix(notes) {
+  const s = String(notes || '');
+  return s.startsWith(CC_NOTE_PREFIX) ? s.slice(CC_NOTE_PREFIX.length).trim() : s;
+}
+
 export function sumByType(transactions, type) {
   return transactions
     .filter((t) => t.type === type)

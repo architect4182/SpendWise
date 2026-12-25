@@ -320,9 +320,10 @@ export default function Calendar({
       <h1 className="cal-sum">{formatMoney(stillToInvest, currency)}</h1>
       <p className="sub">Due this month (autopays &amp; investments)</p>
 
-      <section
-        className="cal"
-        ref={calRef}
+      <div className="cal-layout">
+        <section
+          className="cal"
+          ref={calRef}
         onPointerDown={(e) => {
           if (!turningRef.current && !e.target.closest('button')) {
             dragStartYRef.current = e.clientY;
@@ -423,9 +424,10 @@ export default function Calendar({
             );
           })}
         </div>
-      </section>
+        </section>
 
-      <div className="up">
+        <div className="cal-side">
+          <div className="up">
         <h3>Upcoming</h3>
         <div className="up-actions">
           <button type="button" onClick={() => setByAmt((b) => !b)}>
@@ -606,6 +608,8 @@ export default function Calendar({
           </div>
         </>
       ) : null}
+        </div>
+      </div>
     </div>
   );
 }

@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS public.app_settings (
   auto_salary_enabled BOOLEAN NOT NULL DEFAULT false,
   auto_salary_amount NUMERIC(12, 2) NOT NULL DEFAULT 35000 CHECK (auto_salary_amount >= 0),
   auto_salary_category_id UUID REFERENCES public.categories(id) ON DELETE SET NULL,
+  credit_card_limit NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (credit_card_limit >= 0),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

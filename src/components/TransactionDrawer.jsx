@@ -4,6 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { animate } from 'motion';
 import WalletLogo from './WalletLogo';
 import { CURRENCIES, getTodayISO } from '../utils/formatters';
+import {
+  CC_NOTE_PREFIX,
+  isCreditCardTx,
+  stripCreditCardPrefix,
+} from '../utils/analytics';
 
 export default function TransactionDrawer({
   isOpen,
@@ -21,6 +26,7 @@ export default function TransactionDrawer({
   const [categoryId, setCategoryId] = useState('');
   const [date, setDate] = useState(getTodayISO());
   const [notes, setNotes] = useState('');
+  const [isCreditCard, setIsCreditCard] = useState(false);
   const [error, setError] = useState('');
 
   const drawerRef = useRef(null);
@@ -39,13 +45,15 @@ export default function TransactionDrawer({
       setTitle(editingTx.title);
       setCategoryId(editingTx.categoryId);
       setDate(editingTx.date);
-      setNotes(editingTx.notes || '');
+      setIsCreditCard(isCreditCardTx(editingTx));
+      setNotes(stripCreditCardPrefix(editingTx.notes));
     } else {
       const initialType = 'EXPENSE';
       setType(initialType);
       setAmount('');
       setTitle('');
       setDate(getTodayISO());
+      setIsCreditCard(false);
       setNotes('');
 
       const expCats = categories.filter((c) => c.type === initialType);
@@ -117,6 +125,11 @@ export default function TransactionDrawer({
     }
 
     submittingRef.current = true;
+    const cleanNotes = notes.trim();
+    const finalNotes =
+      type === 'EXPENSE' && isCreditCard
+        ? `${CC_NOTE_PREFIX}${cleanNotes ? ` ${cleanNotes}` : ''}`
+        : cleanNotes;
     try {
       await onSave({
         type,
@@ -124,7 +137,7 @@ export default function TransactionDrawer({
         title: title.trim(),
         categoryId,
         date,
-        notes: notes.trim(),
+        notes: finalNotes,
       });
     } catch (err) {
       setError(err.message || 'Could not save transaction.');
@@ -225,6 +238,27 @@ export default function TransactionDrawer({
             onChange={(e) => setNotes(e.target.value)}
           />
         </label>
+
+        {type === 'EXPENSE' ? (
+          <div className="switch-row">
+            <div>
+              <div>Credit card expense</div>
+              <p className="m" style={{ fontSize: '12px' }}>
+                Tracked separately from final balance
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className="switch"
+              aria-checked={isCreditCard}
+              aria-label="Credit card expense"
+              onClick={() => setIsCreditCard((v) => !v)}
+            >
+              <i />
+            </button>
+          </div>
+        ) : null}
 
         {error ? <p className="out">{error}</p> : null}
 

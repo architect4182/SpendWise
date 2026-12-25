@@ -61,12 +61,51 @@ export async function createCategory({ name, type, color }) {
 
 export async function deleteCategory(id) {
   ensureClient();
+
+  // Reassign any transactions using this category to 'Other' of the same type
+  const { data: targetCat } = await supabase
+    .from('categories')
+    .select('id, name, type')
+    .eq('id', id)
+    .maybeSingle();
+
+  let reassignedTo = null;
+
+  if (targetCat) {
+    const { data: fallbackCat } = await supabase
+      .from('categories')
+      .select('id, name, color')
+      .eq('type', targetCat.type)
+      .ilike('name', 'other')
+      .neq('id', id)
+      .limit(1)
+      .maybeSingle();
+
+    if (fallbackCat) {
+      const { error: reassignError } = await supabase
+        .from('transactions')
+        .update({ category_id: fallbackCat.id })
+        .eq('category_id', id);
+
+      if (reassignError) {
+        throw new Error(
+          reassignError.message || 'Failed to reassign transactions from this category.'
+        );
+      }
+      reassignedTo = fallbackCat;
+    }
+  }
+
   const { error } = await supabase.from('categories').delete().eq('id', id);
 
   if (error) {
     if (error.code === '23503') {
-      throw new Error('Cannot delete a category that is used by existing transactions.');
+      throw new Error(
+        'Cannot delete this category because transactions still use it.'
+      );
     }
     throw new Error(error.message || 'Failed to delete category.');
   }
+
+  return reassignedTo;
 }

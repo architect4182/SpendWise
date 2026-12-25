@@ -122,7 +122,10 @@ em{display:inline-grid;place-items:center;width:32px;height:32px;margin-right:12
 .switch[aria-checked="true"] i{transform:translateX(18px);background:var(--card)}
 
 /* Calendar page (preserved desk-calendar design) */
-.cal-wrap{max-width:440px;margin:0 auto;padding:8px 0;font-family:-apple-system,Inter,system-ui,sans-serif;color:var(--ink)}
+.cal-wrap{max-width:960px;margin:0 auto;padding:8px 0;font-family:-apple-system,Inter,system-ui,sans-serif;color:var(--ink)}
+.cal-layout{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:36px;align-items:start}
+.cal-side{min-width:0}
+.cal-side .up:first-child{margin-top:0}
 .cal-wrap .cal-sum{font-size:52px;font-weight:700;text-align:center;letter-spacing:-.04em;line-height:1.1}
 .cal-wrap .sub{text-align:center;color:var(--mut);margin:4px 0 32px}
 .cal-wrap .cal{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;background:var(--card);border-radius:26px;padding:26px 10px 12px;overflow:visible;box-shadow:0 8px 30px #0001,0 0 0 1px var(--line),0 5px 0 -1px var(--card),0 6px 0 var(--line),0 10px 0 -2px var(--card),0 11px 0 -1px var(--line)}
@@ -154,6 +157,7 @@ em{display:inline-grid;place-items:center;width:32px;height:32px;margin-right:12
 .cal-wrap .face{position:absolute;inset:0;padding:26px 10px 12px;background:var(--card);border-radius:26px}
 .cal-wrap .roll{position:absolute;left:-3%;width:106%;border-radius:4px 34px 34px 4px/8px 50% 50% 8px;background:linear-gradient(180deg,#f4f4f4 0,#fff 14%,#e9e9ea 48%,#d2d2d4 80%,#e4e4e6 100%);box-shadow:0 14px 22px #0002,0 3px 6px #0001}
 :root[data-theme="dark"] .cal-wrap .roll{background:linear-gradient(180deg,#27272a 0,#3f3f46 14%,#18181b 48%,#09090b 80%,#27272a 100%)}
+@media(max-width:860px){.cal-wrap{max-width:440px}.cal-layout{grid-template-columns:1fr;gap:0}.cal-side .up:first-child{margin-top:36px}}
 
 /* Launch screen */
 .launch-screen{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:var(--bg);color:var(--ink)}

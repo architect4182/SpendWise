@@ -1,5 +1,6 @@
 import CompanyLogo from './CompanyLogo';
 import { formatMoney, getMonthShortName } from '../utils/formatters';
+import { isCreditCardTx } from '../utils/analytics';
 
 export default function TransactionRow({
   tx,
@@ -28,7 +29,10 @@ export default function TransactionRow({
           {tx.title}
         </span>
       </span>
-      <span className="m">{tx.cat}</span>
+      <span className="m">
+        {tx.cat}
+        {isCreditCardTx(tx) ? ' · CC' : ''}
+      </span>
       <span className={tx.type === 'INCOME' ? 'in' : 'out'}>
         {tx.type === 'INCOME' ? '+' : '−\u2009'}
         {formatMoney(tx.amount, currency)}

@@ -2,6 +2,7 @@ export default function ConfirmDialog({
   isOpen,
   title,
   message,
+  error = '',
   confirmLabel = 'Confirm',
   busy = false,
   onConfirm,
@@ -24,6 +25,7 @@ export default function ConfirmDialog({
           {title}
         </h2>
         <p className="m">{message}</p>
+        {error ? <p className="out">{error}</p> : null}
         <div className="modal-actions">
           <button type="button" disabled={busy} onClick={onCancel}>
             Cancel

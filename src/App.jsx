@@ -45,6 +45,7 @@ export default function App() {
 
   const [currency, setCurrency] = useState('INR');
   const [theme, setTheme] = useState('light');
+  const [creditCardLimit, setCreditCardLimit] = useState('0');
   const [autoSalary, setAutoSalary] = useState({
     enabled: false,
     amount: '35000',
@@ -63,6 +64,7 @@ export default function App() {
     isOpen: false,
     title: '',
     message: '',
+    error: '',
     confirmLabel: 'Confirm',
     busy: false,
     action: null,
@@ -89,6 +91,7 @@ export default function App() {
       setCalendarEvents(calEvs);
       setCurrency(savedSettings.currency);
       setTheme(savedSettings.theme);
+      setCreditCardLimit(savedSettings.creditCardLimit || '0');
       setAutoSalary(savedSettings.autoSalary);
       settingsLoadedRef.current = true;
     } catch (err) {
@@ -109,12 +112,14 @@ export default function App() {
   useEffect(() => {
     if (!settingsLoadedRef.current) return;
     const timer = setTimeout(() => {
-      saveSettings({ currency, theme, autoSalary }).catch((err) => {
-        setError(err.message || 'Failed to save settings.');
-      });
+      saveSettings({ currency, theme, autoSalary, creditCardLimit }).catch(
+        (err) => {
+          setError(err.message || 'Failed to save settings.');
+        }
+      );
     }, 300);
     return () => clearTimeout(timer);
-  }, [currency, theme, autoSalary]);
+  }, [currency, theme, autoSalary, creditCardLimit]);
 
   const incomeCategories = useMemo(
     () => categories.filter((c) => c.type === 'INCOME'),
@@ -280,29 +285,19 @@ export default function App() {
         // Automatically add major expenses (> 5000) to Calendar as a one-time entry
         if (created.type === 'EXPENSE' && Number(created.amount) > 5000) {
           const eventDay = Number(created.date.slice(8, 10));
-          const alreadyInCalendar = calendarEvents.some(
-            (ev) =>
-              ev.name.trim().toLowerCase() ===
-                created.title.trim().toLowerCase() &&
-              Number(ev.day) === eventDay &&
-              Number(ev.amt) === Number(created.amount)
+          syncedCalendarKeysRef.current.add(
+            `${created.date}|${created.title.trim().toLowerCase()}|${created.amount}`
           );
-
-          if (!alreadyInCalendar) {
-            syncedCalendarKeysRef.current.add(
-              `${created.date}|${created.title.trim().toLowerCase()}|${created.amount}`
-            );
-            const calCreated = await createCalendarEvent({
-              name: created.title,
-              tag: '1X',
-              day: eventDay,
-              amt: created.amount,
-              c: '#111827',
-            });
-            setCalendarEvents((prev) =>
-              [...prev, calCreated].sort((a, b) => a.day - b.day)
-            );
-          }
+          const calCreated = await createCalendarEvent({
+            name: created.title,
+            tag: '1X',
+            day: eventDay,
+            amt: created.amount,
+            c: '#111827',
+          });
+          setCalendarEvents((prev) =>
+            [...prev, calCreated].sort((a, b) => a.day - b.day)
+          );
         }
       }
       closeDrawer();
@@ -353,12 +348,27 @@ export default function App() {
     setConfirmDialog({
       isOpen: true,
       title: 'Delete category',
-      message: `Delete category "${cat.name}"? Categories used by existing transactions cannot be deleted.`,
+      message: `Delete category "${cat.name}"? Any transactions using it will move to Other.`,
+      error: '',
       confirmLabel: 'Delete',
       busy: false,
       action: async () => {
-        await deleteCategory(cat.id);
+        const reassignedTo = await deleteCategory(cat.id);
         setCategories((prev) => prev.filter((c) => c.id !== cat.id));
+        if (reassignedTo) {
+          setTransactions((prev) =>
+            prev.map((t) =>
+              t.categoryId === cat.id
+                ? {
+                    ...t,
+                    categoryId: reassignedTo.id,
+                    cat: reassignedTo.name,
+                    categoryColor: reassignedTo.color,
+                  }
+                : t
+            )
+          );
+        }
       },
     });
   };
@@ -382,7 +392,7 @@ export default function App() {
 
   const handleConfirmAction = async () => {
     if (!confirmDialog.action) return;
-    setConfirmDialog((prev) => ({ ...prev, busy: true }));
+    setConfirmDialog((prev) => ({ ...prev, busy: true, error: '' }));
     setError('');
     try {
       await confirmDialog.action();
@@ -390,13 +400,17 @@ export default function App() {
         isOpen: false,
         title: '',
         message: '',
+        error: '',
         confirmLabel: 'Confirm',
         busy: false,
         action: null,
       });
     } catch (err) {
-      setError(err.message || 'Operation failed.');
-      setConfirmDialog((prev) => ({ ...prev, isOpen: false, busy: false }));
+      setConfirmDialog((prev) => ({
+        ...prev,
+        busy: false,
+        error: err.message || 'Operation failed.',
+      }));
     }
   };
 
@@ -425,6 +439,7 @@ export default function App() {
             month={month}
             onMonthChange={setMonth}
             currency={currency}
+            creditCardLimit={creditCardLimit}
             onAdd={openAddDrawer}
           />
         )}
@@ -442,7 +457,55 @@ export default function App() {
 
         {page === 'Calendar' && (
           <Calendar
-            events={calendarEvents}
+            events={(() => {
+              const baseEvents = calendarEvents.filter((ev) => {
+                const name = ev.name.trim().toLowerCase();
+                const hasIncomeMatch = transactions.some(
+                  (t) =>
+                    t.type === 'INCOME' &&
+                    t.title.trim().toLowerCase() === name &&
+                    Number(t.amount) === Number(ev.amt)
+                );
+                const hasExpenseMatch = transactions.some(
+                  (t) =>
+                    t.type === 'EXPENSE' &&
+                    t.title.trim().toLowerCase() === name &&
+                    Number(t.amount) === Number(ev.amt)
+                );
+                return !(hasIncomeMatch && !hasExpenseMatch);
+              });
+
+              const counts = new Map();
+              baseEvents.forEach((ev) => {
+                const key = `${ev.eventMonth || ''}|${Number(ev.day)}|${ev.name.trim().toLowerCase()}|${Number(ev.amt)}`;
+                counts.set(key, (counts.get(key) || 0) + 1);
+              });
+
+              const extraFromTx = [];
+              transactions.forEach((t) => {
+                if (t.type !== 'EXPENSE' || Number(t.amount) <= 5000) return;
+                const ym = t.date.slice(0, 7);
+                const day = Number(t.date.slice(8, 10));
+                const key = `${ym}|${day}|${t.title.trim().toLowerCase()}|${Number(t.amount)}`;
+                const remaining = counts.get(key) || 0;
+                if (remaining > 0) {
+                  counts.set(key, remaining - 1);
+                } else {
+                  extraFromTx.push({
+                    id: `tx-${t.id}`,
+                    txId: t.id,
+                    name: t.title,
+                    tag: '1X',
+                    day,
+                    amt: Number(t.amount),
+                    c: '#111827',
+                    eventMonth: ym,
+                  });
+                }
+              });
+
+              return [...baseEvents, ...extraFromTx];
+            })()}
             currency={currency}
             onAddEvent={async (payload) => {
               const created = await createCalendarEvent(payload);
@@ -451,6 +514,33 @@ export default function App() {
               );
             }}
             onUpdateEvent={async (id, payload) => {
+              if (String(id).startsWith('tx-')) {
+                const txId = String(id).slice(3);
+                const existingTx = transactions.find((t) => t.id === txId);
+                if (!existingTx) return;
+                const ym = existingTx.date.slice(0, 7);
+                const maxDay = new Date(
+                  Number(ym.slice(0, 4)),
+                  Number(ym.slice(5, 7)),
+                  0
+                ).getDate();
+                const newDateISO = `${ym}-${String(
+                  Math.min(Number(payload.day), maxDay)
+                ).padStart(2, '0')}`;
+                const updatedTx = await updateTransaction(txId, {
+                  categoryId: existingTx.categoryId,
+                  title: payload.name,
+                  amount: payload.amt,
+                  type: existingTx.type,
+                  date: newDateISO,
+                  notes: existingTx.notes,
+                });
+                setTransactions((prev) =>
+                  prev.map((t) => (t.id === txId ? updatedTx : t))
+                );
+                return;
+              }
+
               const previous = calendarEvents.find((ev) => ev.id === id);
               const updated = await updateCalendarEvent(id, payload);
               setCalendarEvents((prev) =>
@@ -473,7 +563,7 @@ export default function App() {
                   Math.min(Number(updated.day), maxDay)
                 ).padStart(2, '0')}`;
 
-                const syncedTxs = transactions.filter(
+                const syncedTx = transactions.find(
                   (t) =>
                     t.title.trim().toLowerCase() ===
                       previous.name.trim().toLowerCase() &&
@@ -482,37 +572,36 @@ export default function App() {
                       t.date === oldDateISO)
                 );
 
-                if (syncedTxs.length) {
+                if (syncedTx) {
                   if (newDateISO > getTodayISO()) {
-                    await Promise.all(
-                      syncedTxs.map((t) => deleteTransaction(t.id))
-                    );
-                    const removedIds = new Set(syncedTxs.map((t) => t.id));
+                    await deleteTransaction(syncedTx.id);
                     setTransactions((prev) =>
-                      prev.filter((t) => !removedIds.has(t.id))
+                      prev.filter((t) => t.id !== syncedTx.id)
                     );
                   } else {
-                    const updatedTxs = await Promise.all(
-                      syncedTxs.map((t) =>
-                        updateTransaction(t.id, {
-                          categoryId: t.categoryId,
-                          title: updated.name,
-                          amount: updated.amt,
-                          type: t.type,
-                          date: newDateISO,
-                          notes: t.notes || 'Auto-synced from Calendar',
-                        })
-                      )
-                    );
-                    const byId = new Map(updatedTxs.map((t) => [t.id, t]));
+                    const updatedTx = await updateTransaction(syncedTx.id, {
+                      categoryId: syncedTx.categoryId,
+                      title: updated.name,
+                      amount: updated.amt,
+                      type: syncedTx.type,
+                      date: newDateISO,
+                      notes: syncedTx.notes || 'Auto-synced from Calendar',
+                    });
                     setTransactions((prev) =>
-                      prev.map((t) => byId.get(t.id) || t)
+                      prev.map((t) => (t.id === syncedTx.id ? updatedTx : t))
                     );
                   }
                 }
               }
             }}
             onDeleteEvent={async (id) => {
+              if (String(id).startsWith('tx-')) {
+                const txId = String(id).slice(3);
+                await deleteTransaction(txId);
+                setTransactions((prev) => prev.filter((t) => t.id !== txId));
+                return;
+              }
+
               const target = calendarEvents.find((ev) => ev.id === id);
               await deleteCalendarEvent(id);
               setCalendarEvents((prev) => prev.filter((e) => e.id !== id));
@@ -528,7 +617,7 @@ export default function App() {
                   Math.min(Number(target.day), maxDay)
                 ).padStart(2, '0')}`;
 
-                const syncedTxs = transactions.filter(
+                const syncedTx = transactions.find(
                   (t) =>
                     t.title.trim().toLowerCase() ===
                       target.name.trim().toLowerCase() &&
@@ -536,13 +625,10 @@ export default function App() {
                     (t.notes === 'Auto-synced from Calendar' ||
                       t.date === eventDateISO)
                 );
-                if (syncedTxs.length) {
-                  await Promise.all(
-                    syncedTxs.map((t) => deleteTransaction(t.id))
-                  );
-                  const removedTxIds = new Set(syncedTxs.map((t) => t.id));
+                if (syncedTx) {
+                  await deleteTransaction(syncedTx.id);
                   setTransactions((prev) =>
-                    prev.filter((t) => !removedTxIds.has(t.id))
+                    prev.filter((t) => t.id !== syncedTx.id)
                   );
                 }
               }
@@ -574,6 +660,8 @@ export default function App() {
             onAdd={openAddDrawer}
             autoSalary={autoSalary}
             onAutoSalaryChange={setAutoSalary}
+            creditCardLimit={creditCardLimit}
+            onCreditCardLimitChange={setCreditCardLimit}
           />
         )}
       </main>
@@ -593,11 +681,12 @@ export default function App() {
         isOpen={confirmDialog.isOpen}
         title={confirmDialog.title}
         message={confirmDialog.message}
+        error={confirmDialog.error}
         confirmLabel={confirmDialog.confirmLabel}
         busy={confirmDialog.busy}
         onConfirm={handleConfirmAction}
         onCancel={() =>
-          setConfirmDialog((prev) => ({ ...prev, isOpen: false }))
+          setConfirmDialog((prev) => ({ ...prev, isOpen: false, error: '' }))
         }
       />
     </>

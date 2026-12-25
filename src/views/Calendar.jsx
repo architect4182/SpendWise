@@ -416,6 +416,14 @@ export default function Calendar({
                       {d <= today ? '✓ ' : ''}
                       {d.getDate()}
                     </b>
+                    <div className="cal-tip" role="tooltip">
+                      {ev.map((item, idx) => (
+                        <div className="cal-tip-row" key={`${item.id}-${idx}`}>
+                          <span>{item.name}</span>
+                          <strong>{formatMoney(item.amt, currency)}</strong>
+                        </div>
+                      ))}
+                    </div>
                   </>
                 ) : (
                   <span className={isT ? 'today' : ''}>{d.getDate()}</span>

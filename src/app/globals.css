@@ -139,6 +139,10 @@ em{display:inline-grid;place-items:center;width:32px;height:32px;margin-right:12
 .cal-wrap .grid small{color:var(--mut);padding:8px 0}
 .cal-wrap .d{height:56px;display:grid;place-items:center;position:relative;cursor:pointer;border-radius:12px}
 .cal-wrap .d.selected{outline:2px solid var(--ink);outline-offset:-4px}
+.cal-wrap .cal-tip{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);min-width:170px;max-width:240px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:0 12px 28px -8px #0006;font-size:12px;text-align:left;display:grid;gap:4px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s;z-index:10}
+.cal-wrap .cal-tip-row{display:flex;justify-content:space-between;gap:10px;white-space:nowrap}
+.cal-wrap .cal-tip-row span{overflow:hidden;text-overflow:ellipsis}
+.cal-wrap .d:hover .cal-tip,.cal-wrap .d:focus-visible .cal-tip{opacity:1;visibility:visible}
 .cal-wrap .off{color:var(--mut);opacity:.45}
 .cal-wrap .today{width:36px;height:36px;border-radius:50%;background:var(--ink);color:var(--card);display:grid;place-items:center}
 .cal-wrap .ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:13px;flex:none;rotate:-5deg;box-shadow:0 4px 9px #0003}

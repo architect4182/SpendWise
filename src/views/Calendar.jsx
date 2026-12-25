@@ -49,13 +49,18 @@ export default function Calendar({
   const cells = Math.ceil((lead + new Date(year, month + 1, 0).getDate()) / 7) * 7;
 
   const calendarCells = useMemo(() => {
+    const viewYM = `${year}-${String(month + 1).padStart(2, '0')}`;
     const list = [];
     for (let i = 0; i < cells; i++) {
       const d = new Date(year, month, i - lead + 1);
       const inM = d.getMonth() === month;
       const isT = +d === +today;
       const ev = inM
-        ? events.filter((e) => +getEventDateForMonth(e.day, year, month) === +d)
+        ? events.filter(
+            (e) =>
+              (e.tag !== '1X' || !e.eventMonth || e.eventMonth === viewYM) &&
+              +getEventDateForMonth(e.day, year, month) === +d
+          )
         : [];
       list.push({ d, inM, isT, ev, key: `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${i}` });
     }
@@ -64,21 +69,49 @@ export default function Calendar({
 
   const ty = today.getFullYear();
   const tm = today.getMonth();
+  const currentYM = `${ty}-${String(tm + 1).padStart(2, '0')}`;
 
   const stillToInvest = useMemo(() => {
     return events
-      .filter((e) => getEventDateForMonth(e.day, ty, tm) >= today)
+      .filter(
+        (e) =>
+          (e.tag !== '1X' || !e.eventMonth || e.eventMonth === currentYM) &&
+          getEventDateForMonth(e.day, ty, tm) > today
+      )
       .reduce((acc, e) => acc + Number(e.amt || 0), 0);
-  }, [events, ty, tm, today]);
+  }, [events, ty, tm, today, currentYM]);
 
   const upcomingList = useMemo(() => {
     return events
       .map((e) => {
+        if (e.tag === '1X' && e.eventMonth) {
+          const ey = Number(e.eventMonth.slice(0, 4));
+          const em = Number(e.eventMonth.slice(5, 7)) - 1;
+          const d = getEventDateForMonth(e.day, ey, em);
+          return d > today ? { ...e, d } : null;
+        }
         let d = getEventDateForMonth(e.day, ty, tm);
-        if (d < today) d = getEventDateForMonth(e.day, ty, tm + 1);
+        if (d <= today) d = getEventDateForMonth(e.day, ty, tm + 1);
         return { ...e, d };
       })
+      .filter(Boolean)
       .sort((a, b) => (byAmt ? b.amt - a.amt : a.d - b.d));
+  }, [events, ty, tm, today, byAmt]);
+
+  const pastList = useMemo(() => {
+    return events
+      .map((e) => {
+        if (e.tag === '1X' && e.eventMonth) {
+          const ey = Number(e.eventMonth.slice(0, 4));
+          const em = Number(e.eventMonth.slice(5, 7)) - 1;
+          const d = getEventDateForMonth(e.day, ey, em);
+          return d <= today ? { ...e, d } : null;
+        }
+        const d = getEventDateForMonth(e.day, ty, tm);
+        return d <= today ? { ...e, d } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => (byAmt ? b.amt - a.amt : b.d - a.d));
   }, [events, ty, tm, today, byAmt]);
 
   const drawCurl = useCallback((t) => {
@@ -379,7 +412,7 @@ export default function Calendar({
                       </span>
                     )}
                     <b>
-                      {d < today ? '✓ ' : ''}
+                      {d <= today ? '✓ ' : ''}
                       {d.getDate()}
                     </b>
                   </>
@@ -523,6 +556,56 @@ export default function Calendar({
           <p className="m">No upcoming autopays or investments scheduled.</p>
         )}
       </div>
+
+      {pastList.length ? (
+        <>
+          <div className="up" style={{ marginTop: '24px' }}>
+            <h3>Past</h3>
+          </div>
+          <div>
+            {pastList.map((e) => (
+              <div className="cal-row" key={`past-${e.id}`}>
+                <CompanyLogo
+                  name={e.name}
+                  size={40}
+                  borderRadius={11}
+                  fallback={
+                    <span className="ic" style={{ background: e.c }}>
+                      {e.tag}
+                    </span>
+                  }
+                />
+                <div>
+                  {e.name}
+                  <small>
+                    {e.d.toLocaleDateString('en-IN', {
+                      weekday: 'long',
+                      day: 'numeric',
+                      month: 'short',
+                    })}{' '}
+                    · {e.tag === '1X' ? 'One-time' : 'Autopay'} · Done
+                  </small>
+                </div>
+                <b>{formatMoney(e.amt, currency)}</b>
+                <button
+                  type="button"
+                  aria-label={`Edit ${e.name}`}
+                  onClick={() => openEditForm(e)}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete ${e.name}`}
+                  onClick={() => onDeleteEvent(e.id)}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

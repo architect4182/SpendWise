@@ -21,9 +21,12 @@ export function getPendingCalendarTransactions({
   const pending = [];
 
   for (const ev of events) {
+    if (ev.eventMonth && ev.eventMonth > currentYM) continue;
+
     const clampedDay = Math.min(Number(ev.day), maxDay);
     const eventDateISO = `${currentYM}-${String(clampedDay).padStart(2, '0')}`;
 
+    // Only sync due events (today or earlier); skip upcoming future dates
     if (eventDateISO > todayISO) continue;
 
     const alreadySynced = transactions.some(

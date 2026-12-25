@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { animate } from 'motion';
 import Navbar from './components/Navbar';
+import LaunchScreen from './components/LaunchScreen';
 import TransactionDrawer from './components/TransactionDrawer';
 import ConfirmDialog from './components/ConfirmDialog';
 import Dashboard from './views/Dashboard';
@@ -91,7 +92,7 @@ export default function App() {
       setAutoSalary(savedSettings.autoSalary);
       settingsLoadedRef.current = true;
     } catch (err) {
-      setError(err.message || 'Failed to connect to Supabase.');
+      setError(err.message || 'Unable to load data. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -367,7 +368,7 @@ export default function App() {
       isOpen: true,
       title: 'Clear all data',
       message:
-        'This will permanently delete all transactions from Supabase. Your categories will be preserved.',
+        'This will permanently delete all transactions. Your categories will be preserved.',
       confirmLabel: 'Delete everything',
       busy: false,
       action: async () => {
@@ -399,6 +400,10 @@ export default function App() {
     }
   };
 
+  if (loading) {
+    return <LaunchScreen visible />;
+  }
+
   return (
     <>
       <Navbar page={page} onNavigate={setPage} onAdd={openAddDrawer} />
@@ -410,12 +415,6 @@ export default function App() {
             <button type="button" onClick={loadData}>
               Retry
             </button>
-          </div>
-        ) : null}
-
-        {loading ? (
-          <div className="card status-bar">
-            <span className="m">Loading your transactions from Supabase...</span>
           </div>
         ) : null}
 

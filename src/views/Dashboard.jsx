@@ -9,6 +9,7 @@ import {
   formatMoney,
   getMonthLongName,
   getMonthShortName,
+  getTodayISO,
 } from '../utils/formatters';
 import {
   getAvailableMonths,
@@ -30,10 +31,15 @@ export default function Dashboard({
 }) {
   const containerRef = useRef(null);
 
+  const todayISO = getTodayISO();
+  const effectiveTransactions = transactions.filter(
+    (t) => !t.date || t.date <= todayISO
+  );
   const availableMonths = getAvailableMonths(transactions, month);
-  const monthTx = transactionsInMonth(transactions, month);
+  const monthTx = transactionsInMonth(effectiveTransactions, month);
   const totalBalance =
-    sumByType(transactions, 'INCOME') - sumByType(transactions, 'EXPENSE');
+    sumByType(effectiveTransactions, 'INCOME') -
+    sumByType(effectiveTransactions, 'EXPENSE');
   const monthIncome = sumByType(monthTx, 'INCOME');
   const monthExpense = sumByType(monthTx, 'EXPENSE');
   const monthSaved = monthIncome - monthExpense;

@@ -9,6 +9,7 @@ function ensureClient() {
 }
 
 function normalizeEvent(row) {
+  const createdMonth = row.created_at ? String(row.created_at).slice(0, 7) : '';
   return {
     id: row.id,
     name: row.name,
@@ -16,6 +17,7 @@ function normalizeEvent(row) {
     day: Number(row.day),
     amt: Number(row.amount),
     c: row.color || '#111827',
+    eventMonth: createdMonth,
   };
 }
 
@@ -23,7 +25,7 @@ export async function fetchCalendarEvents() {
   ensureClient();
   const { data, error } = await supabase
     .from('calendar_events')
-    .select('id, name, tag, day, amount, color')
+    .select('id, name, tag, day, amount, color, created_at')
     .order('day', { ascending: true });
 
   if (error) {
@@ -68,7 +70,7 @@ export async function createCalendarEvent({ name, tag, day, amt, c }) {
         color: c || '#111827',
       },
     ])
-    .select('id, name, tag, day, amount, color')
+    .select('id, name, tag, day, amount, color, created_at')
     .single();
 
   if (error) {
@@ -111,7 +113,7 @@ export async function updateCalendarEvent(id, { name, tag, day, amt, c }) {
       color: c || '#111827',
     })
     .eq('id', id)
-    .select('id, name, tag, day, amount, color')
+    .select('id, name, tag, day, amount, color, created_at')
     .single();
 
   if (error) {

@@ -27,8 +27,12 @@ header select{width:auto}
 .three{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:3fr 2fr}
 .n{font-size:24px;font-weight:600}.m{color:var(--mut)}.in{color:var(--in)}.out{color:var(--out)}
 svg{width:100%;display:block}
-.row{display:grid;grid-template-columns:60px 1fr 110px auto auto;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
-.row span:nth-child(4){text-align:right;font-weight:500}
+.row{display:grid;grid-template-columns:60px minmax(0,1fr) 96px 125px auto;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.row.no-act{grid-template-columns:60px minmax(0,1fr) 96px 125px}
+.row>span{min-width:0}
+.row span:nth-child(2){display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row span:nth-child(3){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row span:nth-child(4){text-align:right;font-weight:500;white-space:nowrap}
 .row button{border:0;padding:2px 6px;color:var(--mut);background:none}
 .filters{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:8px;margin-bottom:14px}
 .filters>*{min-width:0}
@@ -45,10 +49,13 @@ label{display:grid;gap:4px;color:var(--mut);min-width:0}label>*{color:var(--ink)
 main{margin:0;padding:20px 14px 130px}
 .two{grid-template-columns:1fr}.three{grid-template-columns:1fr 1fr}
 .filters{grid-template-columns:1fr 1fr}.filters input:first-child{grid-column:span 2}
-.row{grid-template-columns:1fr auto auto;background:var(--card)}
+.row,.row.no-act{grid-template-columns:minmax(0,1fr) auto auto;background:var(--card)}
+.row.no-act{grid-template-columns:minmax(0,1fr) auto}
 .row span:nth-child(1){grid-column:1;grid-row:2;color:var(--mut)}
 .row span:nth-child(2){grid-column:1;grid-row:1}
 .row span:nth-child(3){display:none}
+.row span:nth-child(4){grid-column:2;grid-row:1}
+.row span:nth-child(5){grid-column:3;grid-row:1}
 #fab{display:block;position:fixed;right:18px;bottom:calc(92px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;font-size:28px;padding:0;z-index:3}
 }
 :root[data-theme="dark"]{--bg:#000000;--card:#0A0A0A;--line:#ffffff1f}

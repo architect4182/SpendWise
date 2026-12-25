@@ -12,7 +12,7 @@ export default function TransactionRow({
   const monthLabel = getMonthShortName(tx.date.slice(0, 7));
 
   return (
-    <div className="row">
+    <div className={`row${showActions ? '' : ' no-act'}`}>
       <span>
         {day} {monthLabel}
       </span>
@@ -24,25 +24,25 @@ export default function TransactionRow({
           style={{ marginRight: 12 }}
           fallback={<em>{tx.cat.charAt(0)}</em>}
         />
-        {tx.title}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {tx.title}
+        </span>
       </span>
       <span className="m">{tx.cat}</span>
       <span className={tx.type === 'INCOME' ? 'in' : 'out'}>
-        {tx.type === 'INCOME' ? '+' : '-'}
+        {tx.type === 'INCOME' ? '+' : '−\u2009'}
         {formatMoney(tx.amount, currency)}
       </span>
-      <span>
-        {showActions ? (
-          <>
-            <button type="button" onClick={() => onEdit(tx)}>
-              Edit
-            </button>
-            <button type="button" onClick={() => onDelete(tx)}>
-              Delete
-            </button>
-          </>
-        ) : null}
-      </span>
+      {showActions ? (
+        <span>
+          <button type="button" onClick={() => onEdit(tx)}>
+            Edit
+          </button>
+          <button type="button" onClick={() => onDelete(tx)}>
+            Delete
+          </button>
+        </span>
+      ) : null}
     </div>
   );
 }

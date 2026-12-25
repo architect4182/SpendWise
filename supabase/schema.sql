@@ -40,14 +40,26 @@ CREATE TABLE IF NOT EXISTS public.app_settings (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 4. Table Privileges & Row Level Security (RLS)
+-- 4. Calendar Events Table (recurring SIPs & deposits)
+CREATE TABLE IF NOT EXISTS public.calendar_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL CHECK (char_length(trim(name)) > 0),
+  tag TEXT NOT NULL CHECK (char_length(trim(tag)) > 0),
+  day INTEGER NOT NULL CHECK (day >= 1 AND day <= 31),
+  amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+  color TEXT NOT NULL DEFAULT '#111827',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 5. Table Privileges & Row Level Security (RLS)
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.categories, public.transactions TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.categories, public.transactions, public.calendar_events TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.app_settings TO anon, authenticated;
 
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.calendar_events ENABLE ROW LEVEL SECURITY;
 
 -- Note: SpendWise is configured as a private personal tracker without user login.
 -- For personal single-user projects using the anon/publishable key, these policies
@@ -124,6 +136,24 @@ CREATE POLICY "Allow update app_settings"
   WITH CHECK (id = 'default');
 
 INSERT INTO public.app_settings (id) VALUES ('default') ON CONFLICT (id) DO NOTHING;
+
+DROP POLICY IF EXISTS "Allow read calendar_events" ON public.calendar_events;
+CREATE POLICY "Allow read calendar_events"
+  ON public.calendar_events FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow insert calendar_events" ON public.calendar_events;
+CREATE POLICY "Allow insert calendar_events"
+  ON public.calendar_events FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (amount > 0 AND day >= 1 AND day <= 31 AND char_length(trim(name)) > 0);
+
+DROP POLICY IF EXISTS "Allow delete calendar_events" ON public.calendar_events;
+CREATE POLICY "Allow delete calendar_events"
+  ON public.calendar_events FOR DELETE
+  TO anon, authenticated
+  USING (true);
 
 -- 4. Seed Default Categories (idempotent)
 INSERT INTO public.categories (name, type, color) VALUES

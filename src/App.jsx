@@ -7,6 +7,7 @@ import TransactionDrawer from './components/TransactionDrawer';
 import ConfirmDialog from './components/ConfirmDialog';
 import Dashboard from './views/Dashboard';
 import Transactions from './views/Transactions';
+import Calendar from './views/Calendar';
 import Analytics from './views/Analytics';
 import Settings from './views/Settings';
 import {
@@ -22,6 +23,11 @@ import {
   updateTransaction,
 } from './services/transactionsService';
 import { fetchSettings, saveSettings } from './services/settingsService';
+import {
+  createCalendarEvent,
+  deleteCalendarEvent,
+  fetchCalendarEvents,
+} from './services/calendarService';
 import { getCurrentMonthYM, getTodayISO } from './utils/formatters';
 import { getPendingAutoSalaryPayload } from './utils/salaryScheduler';
 
@@ -30,6 +36,7 @@ export default function App() {
   const [month, setMonth] = useState(getCurrentMonthYM);
   const [transactions, setTransactions] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [calendarEvents, setCalendarEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -65,13 +72,15 @@ export default function App() {
     setLoading(true);
     setError('');
     try {
-      const [cats, txs, savedSettings] = await Promise.all([
+      const [cats, txs, savedSettings, calEvs] = await Promise.all([
         fetchCategories(),
         fetchTransactions(),
         fetchSettings(),
+        fetchCalendarEvents(),
       ]);
       setCategories(cats);
       setTransactions(txs);
+      setCalendarEvents(calEvs);
       setCurrency(savedSettings.currency);
       setTheme(savedSettings.theme);
       setAutoSalary(savedSettings.autoSalary);
@@ -320,6 +329,23 @@ export default function App() {
             onAdd={openAddDrawer}
             onEdit={openEditDrawer}
             onDelete={handleRequestDeleteTransaction}
+          />
+        )}
+
+        {page === 'Calendar' && (
+          <Calendar
+            events={calendarEvents}
+            currency={currency}
+            onAddEvent={async (payload) => {
+              const created = await createCalendarEvent(payload);
+              setCalendarEvents((prev) =>
+                [...prev, created].sort((a, b) => a.day - b.day)
+              );
+            }}
+            onDeleteEvent={async (id) => {
+              await deleteCalendarEvent(id);
+              setCalendarEvents((prev) => prev.filter((e) => e.id !== id));
+            }}
           />
         )}
 

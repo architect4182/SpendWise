@@ -1,3 +1,4 @@
+import CompanyLogo from './CompanyLogo';
 import { formatMoney, getMonthShortName } from '../utils/formatters';
 
 export default function TransactionRow({
@@ -16,7 +17,13 @@ export default function TransactionRow({
         {day} {monthLabel}
       </span>
       <span>
-        <em>{tx.cat.charAt(0)}</em>
+        <CompanyLogo
+          name={tx.title}
+          size={32}
+          borderRadius={10}
+          style={{ marginRight: 12 }}
+          fallback={<em>{tx.cat.charAt(0)}</em>}
+        />
         {tx.title}
       </span>
       <span className="m">{tx.cat}</span>

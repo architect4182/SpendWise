@@ -1,0 +1,79 @@
+import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+
+function ensureClient() {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error(
+      'Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to your .env file.'
+    );
+  }
+}
+
+function normalizeEvent(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    tag: row.tag,
+    day: Number(row.day),
+    amt: Number(row.amount),
+    c: row.color || '#111827',
+  };
+}
+
+export async function fetchCalendarEvents() {
+  ensureClient();
+  const { data, error } = await supabase
+    .from('calendar_events')
+    .select('id, name, tag, day, amount, color')
+    .order('day', { ascending: true });
+
+  if (error) {
+    throw new Error(error.message || 'Failed to load calendar events.');
+  }
+
+  return (data || []).map(normalizeEvent);
+}
+
+export async function createCalendarEvent({ name, tag, day, amt, c }) {
+  ensureClient();
+  const trimmedName = String(name || '').trim();
+  const trimmedTag = String(tag || '').trim().toUpperCase().slice(0, 4);
+  const parsedDay = Number(day);
+  const parsedAmt = Number(amt);
+
+  if (!trimmedName) throw new Error('Event name is required.');
+  if (!trimmedTag) throw new Error('Tag is required.');
+  if (!Number.isInteger(parsedDay) || parsedDay < 1 || parsedDay > 31) {
+    throw new Error('Day must be between 1 and 31.');
+  }
+  if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+    throw new Error('Amount must be greater than 0.');
+  }
+
+  const { data, error } = await supabase
+    .from('calendar_events')
+    .insert([
+      {
+        name: trimmedName,
+        tag: trimmedTag,
+        day: parsedDay,
+        amount: Math.round(parsedAmt * 100) / 100,
+        color: c || '#111827',
+      },
+    ])
+    .select('id, name, tag, day, amount, color')
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to add calendar event.');
+  }
+
+  return normalizeEvent(data);
+}
+
+export async function deleteCalendarEvent(id) {
+  ensureClient();
+  const { error } = await supabase.from('calendar_events').delete().eq('id', id);
+  if (error) {
+    throw new Error(error.message || 'Failed to delete calendar event.');
+  }
+}

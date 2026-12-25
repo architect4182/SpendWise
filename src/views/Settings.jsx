@@ -131,6 +131,44 @@ export default function Settings({
           Switch light / dark theme
         </button>
 
+        <button
+          id="csv"
+          type="button"
+          onClick={() => setCsvVisible((v) => !v)}
+        >
+          {csvVisible ? 'Hide CSV export' : 'Show CSV export'}
+        </button>
+
+        {csvVisible ? (
+          <>
+            <textarea
+              id="out"
+              readOnly
+              rows={6}
+              value={csvText}
+              onFocus={(e) => e.target.select()}
+              style={{
+                font: 'inherit',
+                background: 'var(--bg)',
+                color: 'var(--ink)',
+              }}
+            />
+            <button type="button" onClick={handleDownloadCsv}>
+              Download CSV file
+            </button>
+          </>
+        ) : null}
+
+        <button id="clear" type="button" className="out" onClick={onClearAll}>
+          Clear all data
+        </button>
+      </div>
+
+      <div
+        className="card"
+        style={{ display: 'grid', gap: '16px', maxWidth: '520px', marginTop: '16px' }}
+      >
+        <h2 style={{ marginBottom: 0 }}>Monthly salary</h2>
         <div className="switch-row">
           <div>
             <div>Auto-add monthly salary</div>
@@ -190,7 +228,13 @@ export default function Settings({
             </label>
           </>
         ) : null}
+      </div>
 
+      <div
+        className="card"
+        style={{ display: 'grid', gap: '16px', maxWidth: '520px', marginTop: '16px' }}
+      >
+        <h2 style={{ marginBottom: 0 }}>Manage categories</h2>
         <label>
           Category type
           <select
@@ -244,38 +288,6 @@ export default function Settings({
             )
           )}
         </div>
-
-        <button
-          id="csv"
-          type="button"
-          onClick={() => setCsvVisible((v) => !v)}
-        >
-          {csvVisible ? 'Hide CSV export' : 'Show CSV export'}
-        </button>
-
-        {csvVisible ? (
-          <>
-            <textarea
-              id="out"
-              readOnly
-              rows={6}
-              value={csvText}
-              onFocus={(e) => e.target.select()}
-              style={{
-                font: 'inherit',
-                background: 'var(--bg)',
-                color: 'var(--ink)',
-              }}
-            />
-            <button type="button" onClick={handleDownloadCsv}>
-              Download CSV file
-            </button>
-          </>
-        ) : null}
-
-        <button id="clear" type="button" className="out" onClick={onClearAll}>
-          Clear all data
-        </button>
       </div>
 
       <div className="card" style={{ marginTop: '16px' }}>

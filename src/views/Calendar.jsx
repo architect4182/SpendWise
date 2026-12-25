@@ -1,0 +1,458 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import CompanyLogo, { resolveCompanyDomain } from '../components/CompanyLogo';
+import { formatMoney } from '../utils/formatters';
+
+function getEventDateForMonth(day, year, monthIndex0) {
+  const maxDay = new Date(year, monthIndex0 + 1, 0).getDate();
+  return new Date(year, monthIndex0, Math.min(day, maxDay));
+}
+
+export default function Calendar({
+  events,
+  currency,
+  onAddEvent,
+  onDeleteEvent,
+}) {
+  const now = useMemo(() => new Date(), []);
+  const today = useMemo(
+    () => new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+    [now]
+  );
+
+  const [view, setView] = useState(
+    () => new Date(now.getFullYear(), now.getMonth(), 1)
+  );
+  const [byAmt, setByAmt] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [name, setName] = useState('');
+  const [tag, setTag] = useState('');
+  const [day, setDay] = useState('5');
+  const [amt, setAmt] = useState('');
+  const [color, setColor] = useState('#05705a');
+  const [formErr, setFormErr] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const calRef = useRef(null);
+  const headRef = useRef(null);
+  const gridRef = useRef(null);
+  const turningRef = useRef(null);
+  const dragStartYRef = useRef(null);
+
+  const year = view.getFullYear();
+  const month = view.getMonth();
+  const lead = (view.getDay() + 6) % 7;
+  const cells = Math.ceil((lead + new Date(year, month + 1, 0).getDate()) / 7) * 7;
+
+  const calendarCells = useMemo(() => {
+    const list = [];
+    for (let i = 0; i < cells; i++) {
+      const d = new Date(year, month, i - lead + 1);
+      const inM = d.getMonth() === month;
+      const isT = +d === +today;
+      const ev = inM
+        ? events.filter((e) => +getEventDateForMonth(e.day, year, month) === +d)
+        : [];
+      list.push({ d, inM, isT, ev, key: `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${i}` });
+    }
+    return list;
+  }, [cells, year, month, lead, today, events]);
+
+  const ty = today.getFullYear();
+  const tm = today.getMonth();
+
+  const stillToInvest = useMemo(() => {
+    return events
+      .filter((e) => getEventDateForMonth(e.day, ty, tm) >= today)
+      .reduce((acc, e) => acc + Number(e.amt || 0), 0);
+  }, [events, ty, tm, today]);
+
+  const upcomingList = useMemo(() => {
+    return events
+      .map((e) => {
+        let d = getEventDateForMonth(e.day, ty, tm);
+        if (d < today) d = getEventDateForMonth(e.day, ty, tm + 1);
+        return { ...e, d };
+      })
+      .sort((a, b) => (byAmt ? b.amt - a.amt : a.d - b.d));
+  }, [events, ty, tm, today, byAmt]);
+
+  const drawCurl = useCallback((t) => {
+    const T = turningRef.current;
+    if (!T) return;
+    const { H, W, front, roll } = T;
+    T.t = t;
+    const bend = Math.sin(Math.PI * t);
+    const R = 18 + bend * 62;
+    const y = H * (1 - t);
+    const tilt = bend * 20;
+    const cut = y - R / 2;
+    front.style.clipPath = `polygon(0 0,100% 0,100% ${Math.max(0, cut - tilt)}px,0 ${Math.max(0, cut + tilt)}px)`;
+    roll.style.height = `${R}px`;
+    roll.style.top = `${y - R}px`;
+    roll.style.transform = `skewY(${(-Math.atan((2 * tilt) / Math.max(1, W)) * 180) / Math.PI}deg)`;
+    roll.style.opacity = String(Math.min(1, t * 12, (1 - t) * 5));
+  }, []);
+
+  const shiftMonth = useCallback((delta) => {
+    setView((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
+  }, []);
+
+  const startCurl = useCallback(
+    (step) => {
+      const cal = calRef.current;
+      const head = headRef.current;
+      const grid = gridRef.current;
+      if (!cal || !head || !grid) return;
+
+      const snap = () => {
+        const p = document.createElement('div');
+        p.className = 'face';
+        p.append(head.cloneNode(true), grid.cloneNode(true));
+        return p;
+      };
+
+      let front;
+      if (step > 0) {
+        front = snap();
+        shiftMonth(1);
+      } else {
+        shiftMonth(-1);
+        front = snap();
+        shiftMonth(1);
+      }
+
+      const leaf = document.createElement('div');
+      const roll = document.createElement('div');
+      leaf.className = 'leaf';
+      leaf.inert = true;
+      leaf.setAttribute('aria-hidden', 'true');
+      roll.className = 'roll';
+      leaf.append(front, roll);
+      cal.append(leaf);
+
+      turningRef.current = {
+        step,
+        leaf,
+        front,
+        roll,
+        H: cal.offsetHeight,
+        W: cal.offsetWidth,
+        t: step > 0 ? 0 : 1,
+        locked: false,
+      };
+      drawCurl(turningRef.current.t);
+    },
+    [drawCurl, shiftMonth]
+  );
+
+  const settleCurl = useCallback(
+    (done) => {
+      const T = turningRef.current;
+      if (!T) return;
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const from = T.t;
+      const to = (T.step > 0) === done ? 1 : 0;
+      const t0 = performance.now();
+      const dur = calm ? 0 : 200 + 550 * Math.abs(to - from);
+      T.locked = true;
+
+      const tick = (nowMs) => {
+        const p = dur ? Math.min((nowMs - t0) / dur, 1) : 1;
+        drawCurl(from + (to - from) * (1 - Math.pow(1 - p, 3)));
+        if (p < 1) {
+          requestAnimationFrame(tick);
+          return;
+        }
+        if (T.step > 0 && !done) shiftMonth(-1);
+        if (T.step < 0 && done) shiftMonth(-1);
+        T.leaf.remove();
+        turningRef.current = null;
+      };
+
+      requestAnimationFrame(tick);
+    },
+    [drawCurl, shiftMonth]
+  );
+
+  const turn = useCallback(
+    (step) => {
+      if (turningRef.current) return;
+      startCurl(step);
+      settleCurl(true);
+    },
+    [settleCurl, startCurl]
+  );
+
+  useEffect(() => {
+    const onPointerMove = (e) => {
+      if (dragStartYRef.current === null) return;
+      const dy = e.clientY - dragStartYRef.current;
+      if (!turningRef.current) {
+        if (Math.abs(dy) < 8) return;
+        startCurl(dy < 0 ? 1 : -1);
+      }
+      const T = turningRef.current;
+      if (!T) return;
+      const p = Math.max(0, Math.min(0.98, (-dy * T.step) / (T.H * 0.9)));
+      drawCurl(T.step > 0 ? p : 1 - p);
+    };
+
+    const release = (cancel) => {
+      if (dragStartYRef.current === null) return;
+      dragStartYRef.current = null;
+      const T = turningRef.current;
+      if (!T || T.locked) return;
+      const p = T.step > 0 ? T.t : 1 - T.t;
+      settleCurl(!cancel && p > 0.2);
+    };
+
+    const onPointerUp = () => release(false);
+    const onPointerCancel = () => release(true);
+    const onKeyDown = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        turn(e.key === 'ArrowUp' ? 1 : -1);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [drawCurl, settleCurl, startCurl, turn]);
+
+  const handleAddSubmit = async (e) => {
+    e.preventDefault();
+    setFormErr('');
+    setSaving(true);
+    try {
+      await onAddEvent({
+        name,
+        tag,
+        day: Number(day),
+        amt: Number(amt),
+        c: color,
+      });
+      setName('');
+      setTag('');
+      setDay('5');
+      setAmt('');
+      setShowAddForm(false);
+    } catch (err) {
+      setFormErr(err.message || 'Could not add event.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="cal-wrap">
+      <h1 className="cal-sum">{formatMoney(stillToInvest, currency)}</h1>
+      <p className="sub">Still to invest this month</p>
+
+      <section
+        className="cal"
+        ref={calRef}
+        onPointerDown={(e) => {
+          if (!turningRef.current && !e.target.closest('button')) {
+            dragStartYRef.current = e.clientY;
+          }
+        }}
+      >
+        <div className="rings">
+          {Array.from({ length: 12 }).map((_, idx) => (
+            <i key={idx} />
+          ))}
+        </div>
+
+        <div className="head" ref={headRef}>
+          <h2>
+            {view.toLocaleString('en', { month: 'long' })} <span>{year}</span>
+          </h2>
+          <button
+            type="button"
+            id="prev"
+            aria-label="Previous month"
+            onClick={() => turn(-1)}
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            id="next"
+            aria-label="Next month"
+            onClick={() => turn(1)}
+          >
+            ›
+          </button>
+        </div>
+
+        <div className="grid" ref={gridRef}>
+          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
+            <small key={d}>{d}</small>
+          ))}
+          {calendarCells.map(({ d, inM, isT, ev, key }) => (
+            <div
+              key={key}
+              className={`d ${inM ? '' : 'off'} ${isT && ev.length ? 'today-ev' : ''}`}
+              aria-label={
+                ev.length
+                  ? `${d.getDate()}: ${ev.map((e) => e.name).join(', ')}`
+                  : undefined
+              }
+            >
+              {ev.length ? (
+                <>
+                  {resolveCompanyDomain(ev[0].name) ? (
+                    <img
+                      src={`https://api.companyenrich.com/logo/${encodeURIComponent(resolveCompanyDomain(ev[0].name))}`}
+                      alt=""
+                      className="ic"
+                      style={{ background: '#fff', objectFit: 'contain', padding: 4 }}
+                    />
+                  ) : (
+                    <span className="ic" style={{ background: ev[0].c }}>
+                      {ev[0].tag}
+                    </span>
+                  )}
+                  <b>
+                    {d < today ? '✓ ' : ''}
+                    {d.getDate()}
+                  </b>
+                </>
+              ) : (
+                <span className={isT ? 'today' : ''}>{d.getDate()}</span>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="up">
+        <h3>Upcoming</h3>
+        <div className="up-actions">
+          <button type="button" onClick={() => setByAmt((b) => !b)}>
+            {byAmt ? 'By amount' : 'By date'}
+          </button>
+          <button type="button" onClick={() => setShowAddForm((v) => !v)}>
+            {showAddForm ? 'Close' : '+ Add'}
+          </button>
+        </div>
+      </div>
+
+      {showAddForm ? (
+        <form
+          className="card"
+          onSubmit={handleAddSubmit}
+          style={{ display: 'grid', gap: '10px', marginBottom: '14px' }}
+        >
+          <label>
+            Name
+            <input
+              required
+              placeholder="Index fund SIP"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
+            <label>
+              Tag
+              <input
+                required
+                maxLength={4}
+                placeholder="SIP"
+                value={tag}
+                onChange={(e) => setTag(e.target.value)}
+              />
+            </label>
+            <label>
+              Day (1–31)
+              <input
+                type="number"
+                min="1"
+                max="31"
+                required
+                value={day}
+                onChange={(e) => setDay(e.target.value)}
+              />
+            </label>
+            <label>
+              Color
+              <input
+                type="color"
+                value={color}
+                onChange={(e) => setColor(e.target.value)}
+                style={{ height: '40px', padding: '4px' }}
+              />
+            </label>
+          </div>
+          <label>
+            Amount
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              required
+              value={amt}
+              onChange={(e) => setAmt(e.target.value)}
+            />
+          </label>
+          {formErr ? <p className="out">{formErr}</p> : null}
+          <button type="submit" className="p" disabled={saving}>
+            {saving ? 'Saving...' : 'Save event'}
+          </button>
+        </form>
+      ) : null}
+
+      <div id="list">
+        {upcomingList.length ? (
+          upcomingList.map((e) => (
+            <div className="cal-row" key={e.id}>
+              <CompanyLogo
+                name={e.name}
+                size={40}
+                borderRadius={11}
+                fallback={
+                  <span className="ic" style={{ background: e.c }}>
+                    {e.tag}
+                  </span>
+                }
+              />
+              <div>
+                {e.name}
+                <small>
+                  {e.d.toLocaleDateString('en-IN', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'short',
+                  })}
+                </small>
+              </div>
+              <b>{formatMoney(e.amt, currency)}</b>
+              <button
+                type="button"
+                aria-label={`Delete ${e.name}`}
+                onClick={() => onDeleteEvent(e.id)}
+              >
+                ×
+              </button>
+            </div>
+          ))
+        ) : (
+          <p className="m">No upcoming investments scheduled.</p>
+        )}
+      </div>
+    </div>
+  );
+}

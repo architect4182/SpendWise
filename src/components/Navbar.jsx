@@ -1,10 +1,11 @@
 'use client';
 
-import { Home, ArrowLeftRight, BarChart3, Settings } from 'lucide-react';
+import { Home, ArrowLeftRight, Calendar, BarChart3, Settings } from 'lucide-react';
 
 export const NAV_ITEMS = [
   ['Dashboard', Home],
   ['Transactions', ArrowLeftRight],
+  ['Calendar', Calendar],
   ['Analytics', BarChart3],
   ['Settings', Settings],
 ];

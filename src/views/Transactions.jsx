@@ -73,13 +73,16 @@ export default function Transactions({
             </option>
           ))}
         </select>
-        <input
-          id="fDate"
-          type="date"
-          aria-label="Date"
-          value={filterDate}
-          onChange={(e) => setFilterDate(e.target.value)}
-        />
+        <div className="date-filter">
+          <input
+            id="fDate"
+            type="date"
+            aria-label="Date"
+            value={filterDate}
+            onChange={(e) => setFilterDate(e.target.value)}
+          />
+          {!filterDate ? <span>Date</span> : null}
+        </div>
         <select
           id="sort"
           aria-label="Sort"

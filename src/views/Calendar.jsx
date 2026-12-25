@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CompanyLogo, { resolveCompanyDomain } from '../components/CompanyLogo';
 import { formatMoney } from '../utils/formatters';
+import { CC_NOTE_PREFIX, stripCreditCardPrefix } from '../utils/analytics';
 
 function getEventDateForMonth(day, year, monthIndex0) {
   const maxDay = new Date(year, monthIndex0 + 1, 0).getDate();
@@ -11,6 +12,7 @@ function getEventDateForMonth(day, year, monthIndex0) {
 
 export default function Calendar({
   events,
+  expenseCategories = [],
   currency,
   onAddEvent,
   onUpdateEvent,
@@ -28,10 +30,18 @@ export default function Calendar({
   const [byAmt, setByAmt] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const defaultCatId =
+    expenseCategories.find((c) => c.name.toLowerCase() === 'bills')?.id ||
+    expenseCategories[0]?.id ||
+    '';
+
   const [name, setName] = useState('');
   const [tag, setTag] = useState('AUTO');
+  const [categoryId, setCategoryId] = useState('');
   const [day, setDay] = useState('5');
   const [amt, setAmt] = useState('');
+  const [notes, setNotes] = useState('');
+  const [isCreditCard, setIsCreditCard] = useState(false);
   const [color, setColor] = useState('#05705a');
   const [formErr, setFormErr] = useState('');
   const [saving, setSaving] = useState(false);
@@ -272,8 +282,11 @@ export default function Calendar({
     setEditingId(null);
     setName('');
     setTag('AUTO');
+    setCategoryId(defaultCatId);
     setDay('5');
     setAmt('');
+    setNotes('');
+    setIsCreditCard(false);
     setColor('#05705a');
     setFormErr('');
   };
@@ -282,8 +295,11 @@ export default function Calendar({
     setEditingId(ev.id);
     setName(ev.name);
     setTag(ev.tag === '1X' ? '1X' : 'AUTO');
+    setCategoryId(ev.categoryId || defaultCatId);
     setDay(String(ev.day));
     setAmt(String(ev.amt));
+    setIsCreditCard(String(ev.notes || '').startsWith(CC_NOTE_PREFIX));
+    setNotes(stripCreditCardPrefix(ev.notes));
     setColor(ev.c || '#05705a');
     setFormErr('');
     setShowAddForm(true);
@@ -294,12 +310,18 @@ export default function Calendar({
     setFormErr('');
     setSaving(true);
     try {
+      const cleanNotes = notes.trim();
+      const finalNotes = isCreditCard
+        ? `${CC_NOTE_PREFIX}${cleanNotes ? ` ${cleanNotes}` : ''}`
+        : cleanNotes;
       const payload = {
+        categoryId: categoryId || defaultCatId || null,
         name,
         tag,
         day: Number(day),
         amt: Number(amt),
         c: color,
+        notes: finalNotes,
       };
       if (editingId) {
         await onUpdateEvent(editingId, payload);
@@ -380,7 +402,10 @@ export default function Calendar({
                       setView(new Date(d.getFullYear(), d.getMonth(), 1));
                     }
                     setEditingId(null);
+                    setCategoryId(defaultCatId);
                     setDay(String(d.getDate()));
+                    setNotes('');
+                    setIsCreditCard(false);
                     setFormErr('');
                     setShowAddForm(true);
                   }
@@ -513,6 +538,44 @@ export default function Calendar({
               onChange={(e) => setAmt(e.target.value)}
             />
           </label>
+          <label>
+            Category
+            <select
+              value={categoryId || defaultCatId}
+              onChange={(e) => setCategoryId(e.target.value)}
+            >
+              {expenseCategories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Notes (optional)
+            <input
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </label>
+          <div className="switch-row">
+            <div>
+              <div>Credit card expense</div>
+              <p className="m" style={{ fontSize: '12px' }}>
+                Tracked separately from final balance
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className="switch"
+              aria-checked={isCreditCard}
+              aria-label="Credit card expense"
+              onClick={() => setIsCreditCard((v) => !v)}
+            >
+              <i />
+            </button>
+          </div>
           {formErr ? <p className="out">{formErr}</p> : null}
           <button type="submit" className="p" disabled={saving}>
             {saving ? 'Saving...' : editingId ? 'Update event' : 'Save event'}

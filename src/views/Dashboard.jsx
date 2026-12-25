@@ -15,6 +15,7 @@ import {
   getAvailableMonths,
   groupExpensesByCategory,
   isCreditCardTx,
+  isInvestmentTx,
   sortNewest,
   sumByType,
   transactionsInMonth,
@@ -47,8 +48,15 @@ export default function Dashboard({
     sumByType(nonCreditCardTransactions, 'INCOME') -
     sumByType(nonCreditCardTransactions, 'EXPENSE');
   const monthIncome = sumByType(monthBankTx, 'INCOME');
-  const monthExpense = sumByType(monthBankTx, 'EXPENSE');
-  const monthSaved = monthIncome - monthExpense;
+  const monthInvested = sumByType(
+    monthBankTx.filter(isInvestmentTx),
+    'EXPENSE'
+  );
+  const monthExpense = sumByType(
+    monthBankTx.filter((t) => !isInvestmentTx(t)),
+    'EXPENSE'
+  );
+  const monthSaved = monthIncome - monthExpense - monthInvested;
   const monthCCSpent = sumByType(monthTx.filter(isCreditCardTx), 'EXPENSE');
   const numericCCLimit = Number(creditCardLimit) || 0;
   const catBreakdown = groupExpensesByCategory(monthTx, expenseCategories);
@@ -172,6 +180,10 @@ export default function Dashboard({
         <div className="line">
           <span>Saved</span>
           <b>{formatMoney(monthSaved, currency)}</b>
+        </div>
+        <div className="line">
+          <span>Invested</span>
+          <b>{formatMoney(monthInvested, currency)}</b>
         </div>
         {numericCCLimit > 0 ? (
           <div className="line">

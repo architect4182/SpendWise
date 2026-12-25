@@ -6,6 +6,13 @@ export function isCreditCardTx(tx) {
   );
 }
 
+export function isInvestmentTx(tx) {
+  const cat = String(tx?.cat || '').trim().toLowerCase();
+  return Boolean(
+    tx && tx.type === 'EXPENSE' && (cat === 'investment' || cat === 'investments')
+  );
+}
+
 export function stripCreditCardPrefix(notes) {
   const s = String(notes || '');
   return s.startsWith(CC_NOTE_PREFIX) ? s.slice(CC_NOTE_PREFIX.length).trim() : s;

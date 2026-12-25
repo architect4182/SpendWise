@@ -75,6 +75,16 @@ export default function App() {
   const calendarSyncLockRef = useRef(false);
   const syncedSalaryMonthsRef = useRef(new Set());
   const syncedCalendarKeysRef = useRef(new Set());
+  const toastTimerRef = useRef(null);
+  const [toast, setToast] = useState('');
+
+  const showToast = useCallback((message) => {
+    setToast(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToast('');
+    }, 1000);
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -174,8 +184,25 @@ export default function App() {
       return;
     }
 
+    const expenseOnlyCalendarEvents = calendarEvents.filter((ev) => {
+      const name = ev.name.trim().toLowerCase();
+      const hasIncomeMatch = transactions.some(
+        (t) =>
+          t.type === 'INCOME' &&
+          t.title.trim().toLowerCase() === name &&
+          Number(t.amount) === Number(ev.amt)
+      );
+      const hasExpenseMatch = transactions.some(
+        (t) =>
+          t.type === 'EXPENSE' &&
+          t.title.trim().toLowerCase() === name &&
+          Number(t.amount) === Number(ev.amt)
+      );
+      return !(hasIncomeMatch && !hasExpenseMatch);
+    });
+
     const pending = getPendingCalendarTransactions({
-      events: calendarEvents,
+      events: expenseOnlyCalendarEvents,
       expenseCategories,
       transactions,
       todayISO: getTodayISO(),
@@ -317,7 +344,7 @@ export default function App() {
         await deleteTransaction(tx.id);
         setTransactions((prev) => prev.filter((t) => t.id !== tx.id));
 
-        if (tx.notes === 'Auto-synced from Calendar') {
+        if (String(tx.notes || '').includes('Auto-synced from Calendar')) {
           const matchingEvents = calendarEvents.filter(
             (ev) =>
               ev.name.trim().toLowerCase() === tx.title.trim().toLowerCase() &&
@@ -333,6 +360,7 @@ export default function App() {
             );
           }
         }
+        showToast(`Deleted "${tx.title}"`);
       },
     });
   };
@@ -369,6 +397,7 @@ export default function App() {
             )
           );
         }
+        showToast(`Deleted "${cat.name}"`);
       },
     });
   };
@@ -386,6 +415,7 @@ export default function App() {
         setTransactions([]);
         setMonth(getCurrentMonthYM());
         setPage('Transactions');
+        showToast('All transactions deleted');
       },
     });
   };
@@ -439,6 +469,7 @@ export default function App() {
             month={month}
             onMonthChange={setMonth}
             currency={currency}
+            expenseCategories={expenseCategories}
             creditCardLimit={creditCardLimit}
             onAdd={openAddDrawer}
           />
@@ -449,6 +480,7 @@ export default function App() {
             transactions={transactions}
             categories={categories}
             currency={currency}
+            expenseCategories={expenseCategories}
             onAdd={openAddDrawer}
             onEdit={openEditDrawer}
             onDelete={handleRequestDeleteTransaction}
@@ -507,11 +539,56 @@ export default function App() {
               return [...baseEvents, ...extraFromTx];
             })()}
             currency={currency}
+            expenseCategories={expenseCategories}
             onAddEvent={async (payload) => {
               const created = await createCalendarEvent(payload);
               setCalendarEvents((prev) =>
                 [...prev, created].sort((a, b) => a.day - b.day)
               );
+
+              const todayISO = getTodayISO();
+              const currentYM = todayISO.slice(0, 7);
+              const maxDay = new Date(
+                Number(currentYM.slice(0, 4)),
+                Number(currentYM.slice(5, 7)),
+                0
+              ).getDate();
+              const eventDateISO = `${currentYM}-${String(
+                Math.min(Number(created.day), maxDay)
+              ).padStart(2, '0')}`;
+
+              if (eventDateISO <= todayISO && expenseCategories.length) {
+                const defaultCategoryId =
+                  created.categoryId ||
+                  expenseCategories.find((c) => c.name.toLowerCase() === 'bills')?.id ||
+                  expenseCategories.find((c) => c.name.toLowerCase() === 'other')?.id ||
+                  expenseCategories[0]?.id;
+
+                if (defaultCategoryId) {
+                  const evNotes = String(created.notes || '').trim();
+                  const isCC = evNotes.startsWith('[CC]');
+                  const cleanNote = isCC ? evNotes.slice(4).trim() : evNotes;
+                  const syncedNotes = `${isCC ? '[CC] ' : ''}Auto-synced from Calendar${cleanNote ? ` · ${cleanNote}` : ''}`;
+
+                  syncedCalendarKeysRef.current.add(
+                    `${eventDateISO}|${created.name.trim().toLowerCase()}|${created.amt}`
+                  );
+
+                  const txCreated = await createTransaction({
+                    categoryId: defaultCategoryId,
+                    title: created.name,
+                    amount: created.amt,
+                    type: 'EXPENSE',
+                    date: eventDateISO,
+                    notes: syncedNotes,
+                  });
+                  setTransactions((prev) =>
+                    prev.some((t) => t.id === txCreated.id)
+                      ? prev
+                      : [txCreated, ...prev]
+                  );
+                }
+              }
             }}
             onUpdateEvent={async (id, payload) => {
               if (String(id).startsWith('tx-')) {
@@ -527,14 +604,17 @@ export default function App() {
                 const newDateISO = `${ym}-${String(
                   Math.min(Number(payload.day), maxDay)
                 ).padStart(2, '0')}`;
-                const updatedTx = await updateTransaction(txId, {
-                  categoryId: existingTx.categoryId,
-                  title: payload.name,
-                  amount: payload.amt,
-                  type: existingTx.type,
-                  date: newDateISO,
-                  notes: existingTx.notes,
-                });
+                  const updatedTx = await updateTransaction(txId, {
+                    categoryId: payload.categoryId || existingTx.categoryId,
+                    title: payload.name,
+                    amount: payload.amt,
+                    type: existingTx.type,
+                    date: newDateISO,
+                    notes:
+                      payload.notes !== undefined
+                        ? payload.notes
+                        : existingTx.notes,
+                  });
                 setTransactions((prev) =>
                   prev.map((t) => (t.id === txId ? updatedTx : t))
                 );
@@ -568,7 +648,7 @@ export default function App() {
                     t.title.trim().toLowerCase() ===
                       previous.name.trim().toLowerCase() &&
                     Number(t.amount) === Number(previous.amt) &&
-                    (t.notes === 'Auto-synced from Calendar' ||
+                    (String(t.notes || '').includes('Auto-synced from Calendar') ||
                       t.date === oldDateISO)
                 );
 
@@ -580,12 +660,15 @@ export default function App() {
                     );
                   } else {
                     const updatedTx = await updateTransaction(syncedTx.id, {
-                      categoryId: syncedTx.categoryId,
+                      categoryId: payload.categoryId || syncedTx.categoryId,
                       title: updated.name,
                       amount: updated.amt,
                       type: syncedTx.type,
                       date: newDateISO,
-                      notes: syncedTx.notes || 'Auto-synced from Calendar',
+                      notes:
+                        payload.notes !== undefined
+                          ? `${String(payload.notes).startsWith('[CC]') ? '[CC] ' : ''}Auto-synced from Calendar`
+                          : syncedTx.notes || 'Auto-synced from Calendar',
                     });
                     setTransactions((prev) =>
                       prev.map((t) => (t.id === syncedTx.id ? updatedTx : t))
@@ -597,8 +680,10 @@ export default function App() {
             onDeleteEvent={async (id) => {
               if (String(id).startsWith('tx-')) {
                 const txId = String(id).slice(3);
+                const targetTx = transactions.find((t) => t.id === txId);
                 await deleteTransaction(txId);
                 setTransactions((prev) => prev.filter((t) => t.id !== txId));
+                showToast(`Deleted "${targetTx?.title || 'entry'}"`);
                 return;
               }
 
@@ -622,7 +707,7 @@ export default function App() {
                     t.title.trim().toLowerCase() ===
                       target.name.trim().toLowerCase() &&
                     Number(t.amount) === Number(target.amt) &&
-                    (t.notes === 'Auto-synced from Calendar' ||
+                    (String(t.notes || '').includes('Auto-synced from Calendar') ||
                       t.date === eventDateISO)
                 );
                 if (syncedTx) {
@@ -632,6 +717,7 @@ export default function App() {
                   );
                 }
               }
+              showToast(`Deleted "${target?.name || 'entry'}"`);
             }}
           />
         )}
@@ -641,6 +727,7 @@ export default function App() {
             transactions={transactions}
             expenseCategories={expenseCategories}
             currency={currency}
+            expenseCategories={expenseCategories}
             onAdd={openAddDrawer}
           />
         )}
@@ -650,6 +737,7 @@ export default function App() {
             transactions={transactions}
             categories={categories}
             currency={currency}
+            expenseCategories={expenseCategories}
             onCurrencyChange={setCurrency}
             onToggleTheme={() =>
               setTheme((t) => (t === 'dark' ? 'light' : 'dark'))
@@ -689,6 +777,12 @@ export default function App() {
           setConfirmDialog((prev) => ({ ...prev, isOpen: false, error: '' }))
         }
       />
+
+      {toast ? (
+        <div className="toast-popup" role="status" aria-live="polite">
+          {toast}
+        </div>
+      ) : null}
     </>
   );
 }

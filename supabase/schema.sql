@@ -44,11 +44,13 @@ CREATE TABLE IF NOT EXISTS public.app_settings (
 -- 4. Calendar Events Table (recurring SIPs & deposits)
 CREATE TABLE IF NOT EXISTS public.calendar_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  category_id UUID REFERENCES public.categories(id) ON DELETE SET NULL,
   name TEXT NOT NULL CHECK (char_length(trim(name)) > 0),
   tag TEXT NOT NULL CHECK (char_length(trim(tag)) > 0),
   day INTEGER NOT NULL CHECK (day >= 1 AND day <= 31),
   amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
   color TEXT NOT NULL DEFAULT '#111827',
+  notes TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

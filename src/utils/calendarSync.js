@@ -33,17 +33,24 @@ export function getPendingCalendarTransactions({
       (t) =>
         t.date.startsWith(currentYM) &&
         t.title.toLowerCase() === String(ev.name).trim().toLowerCase() &&
-        (t.notes === 'Auto-synced from Calendar' || t.date === eventDateISO)
+        Number(t.amount) === Number(ev.amt) &&
+        (String(t.notes || '').includes('Auto-synced from Calendar') ||
+          t.date === eventDateISO)
     );
 
     if (!alreadySynced) {
+      const evNotes = String(ev.notes || '').trim();
+      const isCC = evNotes.startsWith('[CC]');
+      const cleanNote = isCC ? evNotes.slice(4).trim() : evNotes;
+      const syncedNotes = `${isCC ? '[CC] ' : ''}Auto-synced from Calendar${cleanNote ? ` · ${cleanNote}` : ''}`;
+
       pending.push({
-        categoryId: defaultCategoryId,
+        categoryId: ev.categoryId || defaultCategoryId,
         title: String(ev.name).trim(),
         amount: Number(ev.amt),
         type: 'EXPENSE',
         date: eventDateISO,
-        notes: 'Auto-synced from Calendar',
+        notes: syncedNotes,
       });
     }
   }

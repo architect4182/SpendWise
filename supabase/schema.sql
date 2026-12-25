@@ -29,12 +29,25 @@ CREATE TABLE IF NOT EXISTS public.transactions (
 CREATE INDEX IF NOT EXISTS idx_transactions_date ON public.transactions (transaction_date DESC);
 CREATE INDEX IF NOT EXISTS idx_transactions_category ON public.transactions (category_id);
 
--- 3. Table Privileges & Row Level Security (RLS)
+-- 3. App Settings Table (single-row personal config)
+CREATE TABLE IF NOT EXISTS public.app_settings (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  currency TEXT NOT NULL DEFAULT 'INR',
+  theme TEXT NOT NULL DEFAULT 'light' CHECK (theme IN ('light', 'dark')),
+  auto_salary_enabled BOOLEAN NOT NULL DEFAULT false,
+  auto_salary_amount NUMERIC(12, 2) NOT NULL DEFAULT 35000 CHECK (auto_salary_amount >= 0),
+  auto_salary_category_id UUID REFERENCES public.categories(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 4. Table Privileges & Row Level Security (RLS)
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.categories, public.transactions TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.app_settings TO anon, authenticated;
 
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
 
 -- Note: SpendWise is configured as a private personal tracker without user login.
 -- For personal single-user projects using the anon/publishable key, these policies
@@ -90,6 +103,27 @@ CREATE POLICY "Allow delete transactions"
   ON public.transactions FOR DELETE
   TO anon, authenticated
   USING (true);
+
+DROP POLICY IF EXISTS "Allow read app_settings" ON public.app_settings;
+CREATE POLICY "Allow read app_settings"
+  ON public.app_settings FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow insert app_settings" ON public.app_settings;
+CREATE POLICY "Allow insert app_settings"
+  ON public.app_settings FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (id = 'default');
+
+DROP POLICY IF EXISTS "Allow update app_settings" ON public.app_settings;
+CREATE POLICY "Allow update app_settings"
+  ON public.app_settings FOR UPDATE
+  TO anon, authenticated
+  USING (id = 'default')
+  WITH CHECK (id = 'default');
+
+INSERT INTO public.app_settings (id) VALUES ('default') ON CONFLICT (id) DO NOTHING;
 
 -- 4. Seed Default Categories (idempotent)
 INSERT INTO public.categories (name, type, color) VALUES

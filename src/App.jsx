@@ -21,6 +21,7 @@ import {
   fetchTransactions,
   updateTransaction,
 } from './services/transactionsService';
+import { fetchSettings, saveSettings } from './services/settingsService';
 import { getCurrentMonthYM, getTodayISO } from './utils/formatters';
 import { getPendingAutoSalaryPayload } from './utils/salaryScheduler';
 
@@ -39,21 +40,7 @@ export default function App() {
     amount: '35000',
     categoryId: '',
   });
-
-  useEffect(() => {
-    const savedCurrency = window.localStorage.getItem('spendwise_currency');
-    const savedTheme = window.localStorage.getItem('spendwise_theme');
-    const savedSalary = window.localStorage.getItem('spendwise_auto_salary');
-    if (savedCurrency) setCurrency(savedCurrency);
-    if (savedTheme) setTheme(savedTheme);
-    if (savedSalary) {
-      try {
-        setAutoSalary((prev) => ({ ...prev, ...JSON.parse(savedSalary) }));
-      } catch {
-        // ignore invalid saved state
-      }
-    }
-  }, []);
+  const settingsLoadedRef = useRef(false);
 
   const [drawer, setDrawer] = useState({
     isOpen: false,
@@ -78,12 +65,17 @@ export default function App() {
     setLoading(true);
     setError('');
     try {
-      const [cats, txs] = await Promise.all([
+      const [cats, txs, savedSettings] = await Promise.all([
         fetchCategories(),
         fetchTransactions(),
+        fetchSettings(),
       ]);
       setCategories(cats);
       setTransactions(txs);
+      setCurrency(savedSettings.currency);
+      setTheme(savedSettings.theme);
+      setAutoSalary(savedSettings.autoSalary);
+      settingsLoadedRef.current = true;
     } catch (err) {
       setError(err.message || 'Failed to connect to Supabase.');
     } finally {
@@ -97,16 +89,17 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem('spendwise_theme', theme);
   }, [theme]);
 
   useEffect(() => {
-    localStorage.setItem('spendwise_currency', currency);
-  }, [currency]);
-
-  useEffect(() => {
-    localStorage.setItem('spendwise_auto_salary', JSON.stringify(autoSalary));
-  }, [autoSalary]);
+    if (!settingsLoadedRef.current) return;
+    const timer = setTimeout(() => {
+      saveSettings({ currency, theme, autoSalary }).catch((err) => {
+        setError(err.message || 'Failed to save settings.');
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [currency, theme, autoSalary]);
 
   const incomeCategories = useMemo(
     () => categories.filter((c) => c.type === 'INCOME'),

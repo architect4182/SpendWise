@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { animate } from 'motion';
+import { supabase } from './lib/supabaseClient';
 import Navbar from './components/Navbar';
 import LaunchScreen from './components/LaunchScreen';
 import TransactionDrawer from './components/TransactionDrawer';
@@ -115,6 +116,63 @@ export default function App() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Live Supabase Realtime sync across tabs/devices
+  useEffect(() => {
+    if (!supabase) return;
+    let refreshTimer = null;
+    const scheduleRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(async () => {
+        try {
+          const [cats, txs, savedSettings, calEvs] = await Promise.all([
+            fetchCategories(),
+            fetchTransactions(),
+            fetchSettings(),
+            fetchCalendarEvents(),
+          ]);
+          setCategories(cats);
+          setTransactions(txs);
+          setCurrency(savedSettings.currency);
+          setTheme(savedSettings.theme);
+          setCreditCardLimit(savedSettings.creditCardLimit || '0');
+          setAutoSalary(savedSettings.autoSalary);
+          setCalendarEvents(calEvs);
+        } catch {
+          // ignore transient realtime refresh errors
+        }
+      }, 250);
+    };
+
+    const channel = supabase
+      .channel('spendwise-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'transactions' },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'categories' },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'calendar_events' },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'app_settings' },
+        scheduleRefresh
+      )
+      .subscribe();
+
+    return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

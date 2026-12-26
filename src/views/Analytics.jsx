@@ -8,10 +8,12 @@ import {
   IncomeExpenseBars,
   TrendLineCard,
 } from '../components/Charts';
-import { formatMoney } from '../utils/formatters';
+import { formatMoney, getTodayISO } from '../utils/formatters';
 import {
   getAvailableMonths,
   groupExpensesByCategory,
+  isCreditCardBillTx,
+  isCreditCardTx,
   sumByType,
   transactionsInMonth,
 } from '../utils/analytics';
@@ -74,20 +76,34 @@ export default function Analytics({
     );
   }
 
-  const months = getAvailableMonths(transactions);
-  const totalExpenses = sumByType(transactions, 'EXPENSE');
+  const todayISO = getTodayISO();
+  const effectiveTransactions = transactions.filter(
+    (t) => !t.date || t.date <= todayISO
+  );
+  const categoryTransactions = effectiveTransactions.filter(
+    (t) => !isCreditCardBillTx(t)
+  );
+  const bankTransactions = effectiveTransactions.filter(
+    (t) => !isCreditCardTx(t)
+  );
+
+  const months = getAvailableMonths(effectiveTransactions);
+  const totalExpenses = sumByType(categoryTransactions, 'EXPENSE');
   const avgMonthlyExpenses = Math.round(totalExpenses / Math.max(1, months.length));
-  const topCategory = groupExpensesByCategory(transactions, expenseCategories)[0];
+  const topCategory = groupExpensesByCategory(
+    categoryTransactions,
+    expenseCategories
+  )[0];
 
   let runningSavings = 0;
   const savingsSeries = months.map((m) => {
-    const mTx = transactionsInMonth(transactions, m);
+    const mTx = transactionsInMonth(bankTransactions, m);
     runningSavings += sumByType(mTx, 'INCOME') - sumByType(mTx, 'EXPENSE');
     return runningSavings;
   });
 
   const spendingSeries = months.map((m) =>
-    sumByType(transactionsInMonth(transactions, m), 'EXPENSE')
+    sumByType(transactionsInMonth(categoryTransactions, m), 'EXPENSE')
   );
 
   return (
@@ -112,12 +128,12 @@ export default function Analytics({
       <div className="g two">
         <div className="card">
           <h2>Income vs expenses</h2>
-          <IncomeExpenseBars transactions={transactions} currency={currency} />
+          <IncomeExpenseBars transactions={bankTransactions} currency={currency} />
         </div>
         <div className="card">
           <h2>By category, all time</h2>
           <CategoryDonut
-            transactions={transactions}
+            transactions={categoryTransactions}
             expenseCategories={expenseCategories}
             currency={currency}
           />

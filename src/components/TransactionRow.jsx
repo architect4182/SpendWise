@@ -25,7 +25,7 @@ export default function TransactionRow({
           style={{ marginRight: 12 }}
           fallback={<em>{tx.cat.charAt(0)}</em>}
         />
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <span style={{ overflowWrap: 'anywhere' }}>
           {tx.title}
         </span>
       </span>

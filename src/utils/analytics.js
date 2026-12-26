@@ -1,8 +1,21 @@
 export const CC_NOTE_PREFIX = '[CC]';
+export const CC_BILL_PREFIX = '[CC_BILL]';
 
 export function isCreditCardTx(tx) {
+  const notes = String(tx?.notes || '');
   return Boolean(
-    tx && tx.type === 'EXPENSE' && String(tx.notes || '').startsWith(CC_NOTE_PREFIX)
+    tx &&
+      tx.type === 'EXPENSE' &&
+      notes.startsWith(CC_NOTE_PREFIX) &&
+      !notes.startsWith(CC_BILL_PREFIX)
+  );
+}
+
+export function isCreditCardBillTx(tx) {
+  return Boolean(
+    tx &&
+      tx.type === 'EXPENSE' &&
+      String(tx.notes || '').startsWith(CC_BILL_PREFIX)
   );
 }
 

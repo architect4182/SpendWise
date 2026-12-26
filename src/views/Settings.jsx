@@ -11,6 +11,7 @@ import {
   getTodayISO,
 } from '../utils/formatters';
 import {
+  isCreditCardBillTx,
   isCreditCardTx,
   sortNewest,
   sumByType,
@@ -33,12 +34,15 @@ export default function Settings({
   onAutoSalaryChange,
   creditCardLimit,
   onCreditCardLimitChange,
+  onPayCreditCardBill,
 }) {
   const [newCatName, setNewCatName] = useState('');
   const [newCatType, setNewCatType] = useState('EXPENSE');
   const [catError, setCatError] = useState('');
   const [addingCat, setAddingCat] = useState(false);
   const [csvVisible, setCsvVisible] = useState(false);
+  const [ccPayAmount, setCcPayAmount] = useState('');
+  const [payingCC, setPayingCC] = useState(false);
 
   const todayISO = getTodayISO();
   const currentMonth = getCurrentMonthYM();
@@ -46,16 +50,31 @@ export default function Settings({
     transactions.filter((t) => t.date === todayISO && t.type === 'EXPENSE'),
     'EXPENSE'
   );
-  const currentMonthSpent = sumByType(
-    transactionsInMonth(transactions, currentMonth),
+  const monthTx = transactionsInMonth(transactions, currentMonth);
+  const currentMonthSpent = sumByType(monthTx, 'EXPENSE');
+  const currentMonthCCRaw = sumByType(
+    monthTx.filter(isCreditCardTx),
     'EXPENSE'
   );
-  const currentMonthCCSpent = sumByType(
-    transactionsInMonth(transactions, currentMonth).filter(isCreditCardTx),
+  const currentMonthCCPaid = sumByType(
+    monthTx.filter(isCreditCardBillTx),
     'EXPENSE'
   );
+  const currentMonthCCSpent = Math.max(0, currentMonthCCRaw - currentMonthCCPaid);
   const numericCCLimit = Number(creditCardLimit) || 0;
   const remainingCCLimit = numericCCLimit - currentMonthCCSpent;
+
+  const handlePayCC = async () => {
+    const amtToPay = Number(ccPayAmount || currentMonthCCSpent);
+    if (!Number.isFinite(amtToPay) || amtToPay <= 0) return;
+    setPayingCC(true);
+    try {
+      await onPayCreditCardBill(amtToPay);
+      setCcPayAmount('');
+    } finally {
+      setPayingCC(false);
+    }
+  };
   const csvText = transactionsToCsv(sortNewest(transactions));
 
   const handleAddCategory = async () => {
@@ -121,7 +140,8 @@ export default function Settings({
     <>
       <PageHeader title="Settings" onAdd={onAdd} />
 
-      <div className="card" style={{ display: 'grid', gap: '16px', maxWidth: '520px' }}>
+      <div className="settings-grid">
+        <div className="card settings-card">
         <label>
           Currency
           <select
@@ -173,10 +193,7 @@ export default function Settings({
         </button>
       </div>
 
-      <div
-        className="card"
-        style={{ display: 'grid', gap: '16px', maxWidth: '520px', marginTop: '16px' }}
-      >
+      <div className="card settings-card">
         <h2 style={{ marginBottom: 0 }}>Monthly salary</h2>
         <div className="switch-row">
           <div>
@@ -239,10 +256,7 @@ export default function Settings({
         ) : null}
       </div>
 
-      <div
-        className="card"
-        style={{ display: 'grid', gap: '16px', maxWidth: '520px', marginTop: '16px' }}
-      >
+      <div className="card settings-card">
         <h2 style={{ marginBottom: 0 }}>Credit card</h2>
         <label>
           Monthly credit card limit ({CURRENCIES[currency]?.symbol || '₹'})
@@ -259,7 +273,7 @@ export default function Settings({
           Credit card expenses are tracked separately and do not deduct from your final balance.
         </p>
         {numericCCLimit > 0 ? (
-          <div style={{ display: 'grid', gap: '6px' }}>
+          <div style={{ display: 'grid', gap: '10px' }}>
             <div className="leg">
               <span className="m">Used this month</span>
               <span className="out">{formatMoney(currentMonthCCSpent, currency)}</span>
@@ -270,14 +284,31 @@ export default function Settings({
                 {formatMoney(remainingCCLimit, currency)}
               </span>
             </div>
+            {currentMonthCCSpent > 0 ? (
+              <div className="cc-pay-row">
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  placeholder={String(currentMonthCCSpent)}
+                  value={ccPayAmount}
+                  onChange={(e) => setCcPayAmount(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="p"
+                  disabled={payingCC}
+                  onClick={handlePayCC}
+                >
+                  {payingCC ? 'Paying...' : 'Pay CC bill'}
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
 
-      <div
-        className="card"
-        style={{ display: 'grid', gap: '16px', maxWidth: '520px', marginTop: '16px' }}
-      >
+      <div className="card settings-card">
         <h2 style={{ marginBottom: 0 }}>Manage categories</h2>
         <label>
           Category type
@@ -332,6 +363,7 @@ export default function Settings({
             )
           )}
         </div>
+      </div>
       </div>
 
       <div className="card" style={{ marginTop: '16px' }}>

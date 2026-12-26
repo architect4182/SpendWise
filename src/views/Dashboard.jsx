@@ -14,6 +14,7 @@ import {
 import {
   getAvailableMonths,
   groupExpensesByCategory,
+  isCreditCardBillTx,
   isCreditCardTx,
   isInvestmentTx,
   sortNewest,
@@ -57,7 +58,9 @@ export default function Dashboard({
     'EXPENSE'
   );
   const monthSaved = monthIncome - monthExpense - monthInvested;
-  const monthCCSpent = sumByType(monthTx.filter(isCreditCardTx), 'EXPENSE');
+  const monthCCRaw = sumByType(monthTx.filter(isCreditCardTx), 'EXPENSE');
+  const monthCCPaid = sumByType(monthTx.filter(isCreditCardBillTx), 'EXPENSE');
+  const monthCCSpent = Math.max(0, monthCCRaw - monthCCPaid);
   const numericCCLimit = Number(creditCardLimit) || 0;
   const catBreakdown = groupExpensesByCategory(monthTx, expenseCategories);
   const recentTx = sortNewest(monthTx).slice(0, 5);

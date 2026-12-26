@@ -31,6 +31,7 @@ import {
   updateCalendarEvent,
 } from './services/calendarService';
 import { getCurrentMonthYM, getTodayISO } from './utils/formatters';
+import { CC_BILL_PREFIX } from './utils/analytics';
 import { getPendingAutoSalaryPayload } from './utils/salaryScheduler';
 import { getPendingCalendarTransactions } from './utils/calendarSync';
 
@@ -420,6 +421,28 @@ export default function App() {
     });
   };
 
+  const handlePayCreditCardBill = async (amount) => {
+    const billsCat =
+      expenseCategories.find((c) => c.name.toLowerCase() === 'bills') ||
+      expenseCategories.find((c) => c.name.toLowerCase() === 'other') ||
+      expenseCategories[0];
+    if (!billsCat) {
+      throw new Error('No expense category available.');
+    }
+    const created = await createTransaction({
+      categoryId: billsCat.id,
+      title: 'Credit card bill payment',
+      amount,
+      type: 'EXPENSE',
+      date: getTodayISO(),
+      notes: CC_BILL_PREFIX,
+    });
+    setTransactions((prev) =>
+      prev.some((t) => t.id === created.id) ? prev : [created, ...prev]
+    );
+    showToast('Credit card bill paid');
+  };
+
   const handleConfirmAction = async () => {
     if (!confirmDialog.action) return;
     setConfirmDialog((prev) => ({ ...prev, busy: true, error: '' }));
@@ -750,6 +773,7 @@ export default function App() {
             onAutoSalaryChange={setAutoSalary}
             creditCardLimit={creditCardLimit}
             onCreditCardLimitChange={setCreditCardLimit}
+            onPayCreditCardBill={handlePayCreditCardBill}
           />
         )}
       </main>
